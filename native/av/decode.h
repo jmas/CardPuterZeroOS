@@ -30,6 +30,10 @@ void box(const uint8_t *src, int sw, int sh, int sstride, int ch, uint8_t *dst, 
 bool jpegTo565(const std::string &path, int w, int h, float zoom, float cx, float cy,
                std::vector<uint16_t> &out);
 
+// The same for a JPEG already in memory, as a webcam's MJPEG frame is.
+bool jpegTo565Mem(const uint8_t *data, size_t len, int w, int h, float zoom, float cx, float cy,
+                  std::vector<uint16_t> &out);
+
 // Draws any view into w x h RGB565: a straight copy when the sizes match,
 // nearest-neighbour otherwise.
 void viewTo565(const View &v, int w, int h, uint16_t *out);

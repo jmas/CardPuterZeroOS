@@ -80,11 +80,67 @@ void oddWidth()
            "an odd width's last column keeps its colour");
 }
 
+// The two pixels of a YUYV pair share its U and V, as a webcam sends it.
+void yuyv()
+{
+    const uint8_t row[4] = {100, 90, 100, 200};
+    gh0st::View v{gh0st::View::YUYV, 2, 1, {row, nullptr, nullptr}, {4, 0, 0}, false};
+    uint16_t out[2];
+    gh0st::viewTo565(v, 2, 1, out);
+    expect(out[0] == gh0st::yuv565(100, 90, 200) && out[1] == out[0],
+           "YUYV reads its pair's colour");
+}
+
+// A solid red 8x8 JPEG, as a UVC camera's MJPEG mode sends one.
+std::vector<uint8_t> tinyJpeg()
+{
+    jpeg_compress_struct c;
+    jpeg_error_mgr e;
+    c.err = jpeg_std_error(&e);
+    jpeg_create_compress(&c);
+    unsigned char *mem = nullptr;
+    unsigned long n = 0;
+    jpeg_mem_dest(&c, &mem, &n);
+    c.image_width = c.image_height = 8;
+    c.input_components = 3;
+    c.in_color_space = JCS_RGB;
+    jpeg_set_defaults(&c);
+    jpeg_start_compress(&c, TRUE);
+    uint8_t row[8 * 3];
+    for (int x = 0; x < 8; x++) {
+        row[x * 3] = 200;
+        row[x * 3 + 1] = 40;
+        row[x * 3 + 2] = 40;
+    }
+    for (int y = 0; y < 8; y++) {
+        JSAMPROW r = row;
+        jpeg_write_scanlines(&c, &r, 1);
+    }
+    jpeg_finish_compress(&c);
+    jpeg_destroy_compress(&c);
+    std::vector<uint8_t> out(mem, mem + n);
+    std::free(mem);
+    return out;
+}
+
+void mjpeg()
+{
+    std::vector<uint8_t> jpeg = tinyJpeg();
+    gh0st::View v{gh0st::View::MJPEG, 8, 8, {jpeg.data(), nullptr, nullptr}, {0, 0, 0}, false,
+                  jpeg.size()};
+    uint16_t out[4] = {};
+    gh0st::viewTo565(v, 2, 2, out);
+    int r = (out[0] >> 11) & 31, g = (out[0] >> 5) & 63, b = out[0] & 31;
+    expect(r > 20 && g < 20 && b < 20, "an MJPEG frame decodes");
+}
+
 } // namespace
 
 int main()
 {
     oddWidth();
+    yuyv();
+    mjpeg();
     std::vector<uint8_t> b = wrappingExif();
     FILE *f = std::tmpfile();
     std::fwrite(b.data(), 1, b.size(), f);

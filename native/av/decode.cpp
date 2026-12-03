@@ -101,7 +101,7 @@ bool exifThumb(FILE *f, std::vector<uint8_t> &jpg)
 // shows, at the scale it is shown: libjpeg-turbo skips the rows above,
 // crops the columns, and scales the DCT. Zoom 1 fits the whole picture;
 // the most is one picture pixel to one screen pixel.
-bool decodeView(FILE *f, const std::vector<uint8_t> *mem, int w, int h, float zoom, float cx,
+bool decodeView(FILE *f, const uint8_t *mem, size_t len, int w, int h, float zoom, float cx,
                 float cy, std::vector<uint16_t> &out)
 {
     std::unique_ptr<std::vector<uint8_t>> rows = scratch();
@@ -120,7 +120,7 @@ bool decodeView(FILE *f, const std::vector<uint8_t> *mem, int w, int h, float zo
     // store, and the helper lives on.
     d.mem->max_memory_to_use = DECODE_MEMORY;
     if (mem)
-        jpeg_mem_src(&d, mem->data(), mem->size());
+        jpeg_mem_src(&d, mem, len);
     else
         jpeg_stdio_src(&d, f);
     jpeg_read_header(&d, TRUE);
@@ -194,15 +194,31 @@ bool jpegTo565(const std::string &path, int w, int h, float zoom, float cx, floa
     // gallery screen of tiles in milliseconds, not a decode of 8 MP each.
     std::vector<uint8_t> thumb;
     if (zoom <= 1 && w <= 160 && h <= 120 && exifThumb(f, thumb))
-        ok = decodeView(nullptr, &thumb, w, h, 1, 0.5f, 0.5f, out);
+        ok = decodeView(nullptr, thumb.data(), thumb.size(), w, h, 1, 0.5f, 0.5f, out);
     if (!ok)
-        ok = decodeView(f, nullptr, w, h, zoom, cx, cy, out);
+        ok = decodeView(f, nullptr, 0, w, h, zoom, cx, cy, out);
     fclose(f);
     return ok;
 }
 
+bool jpegTo565Mem(const uint8_t *data, size_t len, int w, int h, float zoom, float cx, float cy,
+                  std::vector<uint16_t> &out)
+{
+    if (!data || !len || w <= 0 || h <= 0)
+        return false;
+    return decodeView(nullptr, data, len, w, h, zoom, cx, cy, out);
+}
+
 void viewTo565(const View &v, int w, int h, uint16_t *out)
 {
+    if (v.fmt == View::MJPEG) {
+        std::vector<uint16_t> px;
+        if (jpegTo565Mem(v.p[0], v.bytes, w, h, 1, 0.5f, 0.5f, px))
+            memcpy(out, px.data(), size_t(w) * h * 2);
+        else
+            std::fill(out, out + size_t(w) * h, 0);
+        return;
+    }
     if (v.fmt == View::RGB565 && v.w == w && v.h == h) {
         for (int y = 0; y < h; y++)
             memcpy(out + size_t(y) * w, v.p[0] + size_t(y) * v.stride[0], size_t(w) * 2);
@@ -211,13 +227,20 @@ void viewTo565(const View &v, int w, int h, uint16_t *out)
     // Camera memory is uncached: reading it a byte at a time costs most of
     // a frame. Each source row comes out in one copy, then converts from
     // cache.
-    std::vector<uint8_t> row(size_t(v.w) * 2), urow(v.w / 2 + 1), vrow(v.w / 2 + 1);
+    // Two bytes past a YUYV row: an odd width's last pixel has a V of its
+    // own, beyond the pair.
+    std::vector<uint8_t> row(size_t(v.w) * 2 + 2), urow(v.w / 2 + 1), vrow(v.w / 2 + 1);
     int lastY = -1, lastC = -1;
     for (int y = 0; y < h; y++) {
         int sy = int(int64_t(y) * v.h / h);
         if (sy != lastY) {
-            memcpy(row.data(), v.p[0] + size_t(sy) * v.stride[0],
-                   v.fmt == View::RGB565 ? size_t(v.w) * 2 : size_t(v.w));
+            size_t n = v.fmt == View::RGB565 || v.fmt == View::YUYV ? size_t(v.w) * 2
+                                                                     : size_t(v.w);
+            memcpy(row.data(), v.p[0] + size_t(sy) * v.stride[0], n);
+            if (v.fmt == View::YUYV) {
+                row[n] = 128;
+                row[n + 1] = 128;
+            }
             lastY = sy;
         }
         // An odd width's last column has a chroma sample of its own.
@@ -231,6 +254,10 @@ void viewTo565(const View &v, int w, int h, uint16_t *out)
             int sx = int(int64_t(x) * v.w / w);
             if (v.fmt == View::RGB565) {
                 memcpy(&o[x], &row[size_t(sx) * 2], 2);
+            } else if (v.fmt == View::YUYV) {
+                size_t base = size_t(sx & ~1) * 2;
+                int Y = row[size_t(sx) * 2], U = row[base + 1], V = row[base + 3];
+                o[x] = v.limited ? yuv565Video(Y, U, V) : yuv565(Y, U, V);
             } else {
                 int Y = row[sx], U = urow[sx / 2], V = vrow[sx / 2];
                 o[x] = v.limited ? yuv565Video(Y, U, V) : yuv565(Y, U, V);

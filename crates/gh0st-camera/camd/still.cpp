@@ -320,6 +320,29 @@ Yuv420 viewToYuv(const View &v)
         }
         return out;
     }
+    if (v.fmt == View::YUYV) {
+        for (int y = 0; y < out.h; y++) {
+            const uint8_t *row = v.p[0] + size_t(y) * v.stride[0];
+            for (int x = 0; x < out.w; x++) {
+                size_t base = size_t(x & ~1) * 2;
+                int Y = row[size_t(x) * 2], U = row[base + 1], V = row[base + 3];
+                out.y[size_t(y) * out.w + x] = v.limited ? fullLuma(Y) : uint8_t(Y);
+                if (!(x & 1) && !(y & 1)) {
+                    size_t c = size_t(y / 2) * out.cw() + x / 2;
+                    out.u[c] = v.limited ? fullChroma(U) : uint8_t(U);
+                    out.v[c] = v.limited ? fullChroma(V) : uint8_t(V);
+                }
+            }
+        }
+        return out;
+    }
+    if (v.fmt == View::MJPEG) {
+        std::vector<uint16_t> px(size_t(v.w) * v.h);
+        viewTo565(v, v.w, v.h, px.data());
+        View rgb{View::RGB565, v.w, v.h, {}, {v.w * 2, 0, 0}, false, 0};
+        rgb.p[0] = reinterpret_cast<const uint8_t *>(px.data());
+        return viewToYuv(rgb);
+    }
     for (int y = 0; y < out.h; y++)
         for (int x = 0; x < out.w; x++) {
             uint16_t px;
