@@ -64,19 +64,24 @@ output to record from.
 
 - Video mode previews from a mode up to 640x480, the nearest to 16:9, and
   scales it in software. Photo mode previews from the largest mode under
-  1080p, the nearest to 4:3.
+  1080p, the nearest to 4:3. Each frame is cropped to the view's shape, as
+  the Pi's `ScalerCrop` does, so a 4:3 webcam fills the wide view.
 - A photo is a frame of that running preview stream. The helper does not
   stop and restart the camera for each shot: a UVC stream restart can
   leave its USB endpoint halted on this hub (`dwc2_hc_halt`), with no
-  frames until a replug. The photo is the mode's size, not the camera's
-  largest.
-- There is no `ScalerCrop`, so zoom is the software view's, not the
-  sensor's. A webcam also has no exposure or gain metadata, so the EXIF
+  frames until a replug. The photo is the crop of that mode, not the
+  camera's largest.
+- There is no `ScalerCrop`, so zoom crops each frame in software. The
+  preview and the photo show the same crop, and the photo is the crop's
+  own pixels. A webcam also has no exposure or gain metadata, so the EXIF
   says little beyond the date.
 - MJPEG comes first when the camera has it: at 640x480 it asks less of the
   USB link than packed YUYV. YUYV is converted a pair at a time; MJPEG is
-  decoded by libjpeg-turbo. RGB565 and planar YUV420, when a camera gives
-  them, take the Pi's paths.
+  decoded by libjpeg-turbo. A photo decodes the frame straight to 8-bit
+  YUV. A frame that won't decode, or stops short, is passed over for the
+  next one. After three the shot fails rather than save a black or grey
+  picture, and the preview runs on. RGB565 and planar YUV420, when a
+  camera gives them, take the Pi's paths.
 - The Pi pipeline files (`vc4.yaml`, `vc4-photo.yaml`) name a `bcm2835`
   target and do nothing for a UVC camera. Recording is refused with
   `error norec`: it needs two streams and the Pi's H.264 encoder.
@@ -458,8 +463,9 @@ repo publishes the builds made for the pinned libcamera
 - **USB webcam video.** A UVC camera gives one stream, so video mode
   previews but can't record. The encoder takes the Pi ISP's dmabufs, and a
   webcam gives none.
-- **Webcam controls.** Zoom and exposure are the app's only: a UVC camera
-  has no `ScalerCrop` and often no exposure or gain controls.
+- **Webcam controls.** Zoom is a crop of the webcam's frame, so it has
+  fewer pixels than the Pi's sensor crop. A UVC camera often has no
+  exposure or gain controls either.
 - **Unmeasured.** The capture's latency against the picture, and whether
   the jack's input carries a headset's microphone.
 - **CMA.** Playing a 1080p clip leaves about 33 MB of the 64 MB pool, a

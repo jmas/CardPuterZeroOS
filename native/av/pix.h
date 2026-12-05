@@ -36,6 +36,13 @@ struct View {
     bool limited = false;
     // A JPEG's bytes: an MJPEG buffer is as long as its JPEG, not a row.
     size_t bytes = 0;
+    struct Area {
+        int x = 0, y = 0, w = 0, h = 0;
+    };
+    // The part of the frame that shows, in its pixels: all of it when w is
+    // 0. x and y are even, so a YUYV pair and a chroma sample stay whole.
+    Area crop{};
+    Area area() const { return crop.w > 0 && crop.h > 0 ? crop : Area{0, 0, w, h}; }
 };
 
 // A picture for the screen: RGB565 rows, packed.

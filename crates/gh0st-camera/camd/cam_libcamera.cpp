@@ -70,6 +70,8 @@ const unsigned VIDEO_BUFS = 5;
 // a steady hand, and much less gain in a dim room.
 const int64_t STILL_MIN_US = 33333, STILL_MAX_US = 125000;
 const auto STILL_WAIT = std::chrono::seconds(5);
+// Broken frames a webcam's still passes over before the shot fails.
+const int STILL_TRIES = 3;
 // Frames a photo may wait for exposure to settle at the longer limit.
 const int STILL_SETTLE_FRAMES = 8;
 const uint64_t STILL_SETTLE_MS = 1000;
@@ -302,20 +304,32 @@ struct Lc : Backend {
         // the still. Stopping and restarting a UVC stream can leave its USB
         // endpoint halted (dwc2_hc_halt, then no frames).
         if (single_ && running_) {
+            // A broken frame is passed over for the next one, and the
+            // stream keeps running: a restart is what halts the endpoint.
             Request *r = nullptr;
-            {
-                std::unique_lock<std::mutex> l(mu_);
-                if (!cv_.wait_for(l, STILL_WAIT, [this] { return !done_.empty(); })) {
-                    why = "still timed out";
-                    stopStream();
-                    return Fault::Other;
+            for (int n = 0; n < STILL_TRIES && !r; n++) {
+                std::deque<Request *> older;
+                {
+                    std::unique_lock<std::mutex> l(mu_);
+                    if (!cv_.wait_for(l, STILL_WAIT, [this] { return !done_.empty(); })) {
+                        why = "still timed out";
+                        stopStream();
+                        return Fault::Other;
+                    }
+                    r = done_.back();
+                    done_.pop_back();
+                    older.swap(done_);
                 }
-                r = done_.back();
-                done_.pop_back();
+                for (Request *q : older)
+                    requeue(q);
+                if (r->status() != Request::RequestComplete || !copyStill(r, out)) {
+                    requeue(r);
+                    r = nullptr;
+                }
             }
-            if (!r || r->status() != Request::RequestComplete || !copyStill(r, out)) {
-                why = r ? "still failed" : "still timed out";
-                stopStream();
+            dirty_ = true;
+            if (!r) {
+                why = "still failed";
                 return Fault::Other;
             }
             const ControlList &md = r->metadata();
@@ -323,15 +337,7 @@ struct Lc : Backend {
             meta.gain = md.get(controls::AnalogueGain).value_or(1.0f) *
                         md.get(controls::DigitalGain).value_or(1.0f);
             meta.model = model_;
-            dirty_ = true;
             requeue(r);
-            std::deque<Request *> rest;
-            {
-                std::lock_guard<std::mutex> l(mu_);
-                rest.swap(done_);
-            }
-            for (Request *q : rest)
-                requeue(q);
             return Fault::None;
         }
         // Zoom crops the sensor: the photo is the crop's own pixels, not
@@ -659,6 +665,9 @@ struct Lc : Backend {
         auto it = cam_->controls().find(&controls::ScalerCrop);
         cropMax_ = it != cam_->controls().end() ? it->second.max().get<Rectangle>()
                                                 : Rectangle(full_);
+        // A webcam has no ScalerCrop: the view's shape and the zoom come
+        // from cropping each frame instead.
+        softCrop_ = single_ && it == cam_->controls().end();
         return Fault::None;
     }
 
@@ -700,6 +709,11 @@ struct Lc : Backend {
         int stride = int(sc.stride);
         v.w = int(sc.size.width);
         v.h = int(sc.size.height);
+        if (softCrop_) {
+            Rectangle frame(0, 0, unsigned(v.w), unsigned(v.h));
+            Rectangle c = cropFor(frame, aspect_, ctl_.zoom);
+            v.crop = {c.x, c.y, int(c.width), int(c.height)};
+        }
         if (sc.pixelFormat == formats::RGB565) {
             v.fmt = View::RGB565;
             v.p[0] = p[0];
@@ -717,7 +731,11 @@ struct Lc : Backend {
             v.fmt = View::MJPEG;
             v.p[0] = p[0];
             v.stride[0] = stride;
-            if (!b->planes().empty())
+            // The JPEG's own length when the driver says it, not the buffer's.
+            const auto &used = b->metadata().planes();
+            if (!used.empty() && used[0].bytesused)
+                v.bytes = used[0].bytesused;
+            else if (!b->planes().empty())
                 v.bytes = b->planes()[0].length;
             return true;
         }
@@ -739,7 +757,7 @@ struct Lc : Backend {
         View v{};
         if (!view(r, 0, v))
             return false;
-        if (v.fmt != View::YUV420) {
+        if (v.fmt != View::YUV420 || v.crop.w) {
             out = viewToYuv(v);
             return !out.y.empty();
         }
@@ -851,6 +869,8 @@ struct Lc : Backend {
     bool running_ = false, dirty_ = false, adjusted_ = false;
     // A camera with one stream: a UVC webcam. No video plus preview.
     bool single_ = false;
+    // Crop each frame to the view's shape and the zoom, in software.
+    bool softCrop_ = false;
     std::mutex mu_;
     std::condition_variable cv_;
     std::deque<Request *> done_;
