@@ -4,8 +4,41 @@
 use cpz_delta_chat::app::DeltaChat;
 use gh0st_app::PickMode;
 use gh0st_app::testing::Driver;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard};
+
+struct TestHome {
+    _lock: MutexGuard<'static, ()>,
+    old: Option<OsString>,
+}
+
+impl TestHome {
+    fn enter(path: &Path) -> TestHome {
+        static LOCK: Mutex<()> = Mutex::new(());
+        let lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::env::var_os("HOME");
+        std::fs::create_dir_all(path).unwrap();
+        // SAFETY: every test in this binary holds LOCK while HOME is set.
+        unsafe {
+            std::env::set_var("HOME", path);
+        }
+        TestHome { _lock: lock, old }
+    }
+}
+
+impl Drop for TestHome {
+    fn drop(&mut self) {
+        // SAFETY: the lock is still held until after this drop returns.
+        unsafe {
+            match &self.old {
+                Some(old) => std::env::set_var("HOME", old),
+                None => std::env::remove_var("HOME"),
+            }
+        }
+    }
+}
 
 fn server(scenario: &str) -> (PathBuf, PathBuf) {
     static N: AtomicU32 = AtomicU32::new(0);
@@ -64,15 +97,17 @@ fn pump_until(d: &mut Driver, ms: u64, mut ok: impl FnMut(&mut Driver) -> bool) 
     false
 }
 
-fn driver(script: PathBuf) -> Driver {
+fn driver(script: PathBuf) -> (TestHome, Driver) {
     let home = script.parent().unwrap().join("home");
-    Driver::in_home(DeltaChat::with_server(script), &home)
+    let guard = TestHome::enter(&home);
+    let d = Driver::in_home(DeltaChat::with_server(script), &home);
+    (guard, d)
 }
 
 #[test]
 fn fresh_setup_creates_a_chatmail_account_and_opens_the_list() {
     let (script, log) = server("fresh");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     d.frame();
     assert!(
         pump_until(&mut d, 20000, |d| d.title() == "Delta Chat"),
@@ -93,7 +128,7 @@ fn fresh_setup_creates_a_chatmail_account_and_opens_the_list() {
 #[test]
 fn existing_email_setup_shows_the_error_then_connects() {
     let (script, log) = server("unconfigured");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 20000, |d| d.title() == "Delta Chat"));
     d.frame();
     d.keys("down\nenter");
@@ -131,7 +166,7 @@ fn existing_email_setup_shows_the_error_then_connects() {
 #[test]
 fn a_chat_opens_shows_messages_and_sends_text() {
     let (script, log) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
     assert!(d.lint().is_empty(), "{:?}", d.lint());
     d.keys("enter");
@@ -172,7 +207,7 @@ fn a_chat_opens_shows_messages_and_sends_text() {
 #[test]
 fn new_chat_accepts_an_email_and_a_group_invite() {
     let (script, log) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
     d.keys("n");
     assert_eq!(d.dialog().map(|d| d.0), Some("New chat"));
@@ -207,7 +242,7 @@ fn new_chat_accepts_an_email_and_a_group_invite() {
 #[test]
 fn group_actions_and_mark_all_read_go_through_the_core() {
     let (script, log) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
     d.keys("m");
     assert!(pump_until(&mut d, 3000, |_| has(
@@ -236,7 +271,7 @@ fn files_are_sent_downloaded_and_saved() {
     let input = dir.join("notes.txt");
     std::fs::write(&input, b"hello file").unwrap();
     let saved = dir.join("saved.txt");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("enter");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
@@ -326,7 +361,7 @@ fn files_are_sent_downloaded_and_saved() {
 #[test]
 fn a_stuck_attachment_is_removed_before_sending_a_text() {
     let (script, log) = server("stuck");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("enter");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
@@ -362,7 +397,7 @@ fn profile_edits_name_and_photo() {
     std::fs::create_dir_all(&dir).unwrap();
     let avatar = dir.join("avatar.png");
     std::fs::write(&avatar, b"png").unwrap();
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("p");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Profile"));
@@ -415,7 +450,7 @@ fn profile_edits_name_and_photo() {
 #[test]
 fn the_menu_and_help_draw_without_lint_errors() {
     let (script, _) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
     d.keys("8");
     assert!(d.menu_open());
@@ -449,7 +484,7 @@ fn a_picked_file_appears_before_the_core_replies() {
     std::fs::create_dir_all(&dir).unwrap();
     let input = dir.join("notes.txt");
     std::fs::write(&input, b"hello file").unwrap();
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("enter");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
@@ -478,7 +513,7 @@ fn a_picked_file_appears_before_the_core_replies() {
 #[test]
 fn emoji_picker_inserts_into_the_composer() {
     let (script, log) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("enter");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
@@ -509,7 +544,7 @@ fn emoji_picker_inserts_into_the_composer() {
 #[test]
 fn emoji_search_filters_by_name() {
     let (script, log) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("enter");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
@@ -546,7 +581,7 @@ fn emoji_search_filters_by_name() {
 #[test]
 fn accounts_can_be_added_switched_and_signed_out() {
     let (script, log) = server("ready");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("a");
     assert!(pump_until(&mut d, 2000, |d| d.title() == "Accounts"));
@@ -627,7 +662,7 @@ fn accounts_can_be_added_switched_and_signed_out() {
 #[test]
 fn incoming_message_posts_a_notice_and_clears_it_on_open() {
     let (script, log) = server("incoming");
-    let mut d = driver(script);
+    let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
     d.keys("enter");
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
@@ -655,5 +690,52 @@ fn incoming_message_posts_a_notice_and_clears_it_on_open() {
     d.keys("down\nenter");
     assert!(pump_until(&mut d, 3000, |d| d.title() == "Team"));
     assert!(pump_until(&mut d, 1000, |d| d.notices().is_empty()));
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+}
+
+#[test]
+fn reactions_on_a_sent_message_refresh_from_the_core() {
+    let (script, log) = server("reaction");
+    let (_home, mut d) = driver(script);
+    assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
+    d.keys("enter");
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
+    assert!(
+        pump_until(&mut d, 5000, |_| {
+            requests(&log)
+                .iter()
+                .filter(|(method, _)| method == "get_messages")
+                .count()
+                >= 2
+        }),
+        "ReactionsChanged asks the core for the messages again"
+    );
+    d.pump(200);
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+}
+
+#[test]
+fn a_reaction_can_be_sent_to_the_last_message_and_removed() {
+    let (script, log) = server("reaction_send");
+    let (_home, mut d) = driver(script);
+    assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
+    d.keys("enter");
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
+    assert!(pump_until(&mut d, 5000, |_| has(&log, "get_messages")));
+    d.pump(200);
+    d.keys("x");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "React"));
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+    d.keys("enter");
+    assert!(pump_until(&mut d, 3000, |d| d.toast() == Some("Reaction sent")));
+    assert!(has_param(&log, "send_reaction", "[1,6,["));
+    assert!(pump_until(&mut d, 3000, |d| d.title() == "Alice"));
+    d.pump(300);
+    d.keys("x");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "React"));
+    d.keys("enter");
+    assert!(pump_until(&mut d, 3000, |d| d.toast() == Some("Reaction removed")));
+    assert!(has_param(&log, "send_reaction", "[1,6,[]]"));
+    d.pump(100);
     assert!(d.lint().is_empty(), "{:?}", d.lint());
 }

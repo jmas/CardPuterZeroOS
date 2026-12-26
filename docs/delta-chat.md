@@ -46,6 +46,7 @@ The action bar and menu:
 | Chat | `5`, `w` | Write a message |
 | Chat | `7` (single) or `6` (group), `t` | Send a file from the file chooser |
 | Chat | `e` | Pick an emoji and put it in the message field |
+| Chat | `x` | React to the last message; pick the same emoji again to remove it |
 | Composing | `Ctrl+E` | Pick an emoji at the caret |
 | Chat | `o` | Open the chat's Files list |
 | Group | `7`, `a` | Add a member by email address |
@@ -74,7 +75,15 @@ While writing, letters and digits type into the message field. `Esc`
 cancels, `Enter` sends, and the field keeps the caret and supports
 Backspace, Delete, Left and Right. New messages arrive through the core's
 events and the view sticks to the newest message until you scroll up; `End`
-returns to the bottom.
+returns to the bottom. Emoji reactions come from the core with the messages,
+so they show on sent and received bubbles as rounded chips under the bubble
+with their count. Your own reactions are tinted. A `ReactionsChanged` event
+fetches the chat's messages again, so a reaction from a contact appears
+without reopening the chat. `React to last message` (`x`) opens the same emoji
+grid in reaction mode and sends the picked emoji to the newest message that is
+not an info line, a pending local message or a removed stuck file. Picking your
+current reaction again sends an empty reaction, which removes it; picking
+another emoji replaces it.
 
 **Accounts.** `Account` in the chats menu (`a`) lists every account with its
 address and state. Enter switches to a configured account, or opens setup for
@@ -194,7 +203,8 @@ for the core in `tests/support/fake_server.py`: account setup, the email form
 and its error, opening chats, scrolling, sending text and files, clearing a
 pending attachment before a new text sends, the Files screen opening,
 downloading and saving attachments, new chat by email, joining an invite,
-groups and the menu. The frames pass `gh0st_ui::lint`.
+groups, reactions on a sent message, sending and removing a reaction, and the
+menu. The frames pass `gh0st_ui::lint`.
 
 ```sh
 cargo test -p cpz-delta-chat
