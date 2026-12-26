@@ -9,8 +9,9 @@ use gh0st_app::prelude::*;
 use gh0st_app::{Pick, PickSpec, Post};
 use gh0st_core::json::Value;
 use gh0st_core::rt;
-use gh0st_ui::color::{Color, hex, mix, parse_hex};
+use gh0st_ui::color::{Color, hex, mix, parse_hex, rgb};
 use gh0st_ui::icon::{self, IconSize};
+use gh0st_ui::image::Image;
 use gh0st_ui::text::fold;
 use gh0st_ui::widgets;
 use gh0st_ui::{Rect, Theme};
@@ -18,11 +19,13 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 const APP_ICON: &str = "message-circle";
 const SELF_ID: u32 = 1;
 const MAX_CHATS: usize = 200;
 const MAX_MESSAGES: usize = 100;
+const AVATAR_SIZE: u32 = 24;
 
 const D_NEW_CHAT: u32 = 100;
 const D_NEW_GROUP: u32 = 101;
@@ -150,6 +153,7 @@ struct ChatItem {
     is_request: bool,
     letter: char,
     color: Color,
+    avatar: Option<Rc<Image>>,
 }
 
 #[derive(Clone)]
@@ -275,6 +279,7 @@ pub struct DeltaChat {
     chats: Vec<ChatItem>,
     chats_loaded: bool,
     chat_list: List,
+    avatars: BTreeMap<String, Option<Rc<Image>>>,
     chat: Option<ChatView>,
     composing: bool,
     composer: TextField,
@@ -350,6 +355,7 @@ impl DeltaChat {
             chats: Vec::new(),
             chats_loaded: false,
             chat_list: List::stopping(),
+            avatars: BTreeMap::new(),
             chat: None,
             composing: false,
             composer: TextField::new(),
@@ -567,6 +573,18 @@ impl DeltaChat {
             &format!("{a},\"selfavatar\""),
             Ask::ProfileAvatar,
         );
+    }
+
+    fn load_avatar(&mut self, path: &str) -> Option<Rc<Image>> {
+        if path.is_empty() {
+            return None;
+        }
+        if let Some(cached) = self.avatars.get(path) {
+            return cached.clone();
+        }
+        let image = decode_avatar(Path::new(path)).ok().map(Rc::new);
+        self.avatars.insert(path.to_string(), image.clone());
+        image
     }
 
     fn reload_chats(&mut self, cx: &mut Cx) {
@@ -1765,6 +1783,11 @@ impl DeltaChat {
                         let raw_color = item.str("color").unwrap_or("");
                         let color = chat_color(id, &name, raw_color);
                         let letter = chat_letter(&name);
+                        let avatar_path = item
+                            .str("profileImage")
+                            .or_else(|| item.str("avatarPath"))
+                            .unwrap_or("");
+                        let avatar = self.load_avatar(avatar_path);
                         chats.push(ChatItem {
                             id,
                             name,
@@ -1774,6 +1797,7 @@ impl DeltaChat {
                             is_request,
                             letter,
                             color,
+                            avatar,
                         });
                     }
                     self.chats = chats;
@@ -1796,6 +1820,7 @@ impl DeltaChat {
                                     is_request: false,
                                     letter: 'C',
                                     color: chat_color(open, "Chat", ""),
+                                    avatar: None,
                                 },
                                 cx,
                             );
@@ -2497,6 +2522,156 @@ fn chat_color(id: u32, name: &str, raw: &str) -> Color {
         }
         CHAT_COLORS[h as usize % CHAT_COLORS.len()]
     })
+}
+
+const AVATAR_MAX_PIXELS: u64 = 4_000_000;
+
+fn decode_avatar(path: &Path) -> Result<Image, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (rgba, w, h) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        decode_png_rgba(&bytes)?
+    } else if bytes.starts_with(&[0xff, 0xd8]) {
+        decode_jpeg_rgba(&bytes)?
+    } else {
+        return Err("unsupported avatar picture".into());
+    };
+    if w == 0 || h == 0 || rgba.len() != (w as usize) * (h as usize) {
+        return Err("empty avatar picture".into());
+    }
+    Ok(scale_avatar(&rgba, w, h, AVATAR_SIZE))
+}
+
+fn decode_png_rgba(bytes: &[u8]) -> Result<(Vec<[u8; 4]>, u32, u32), String> {
+    let limits = png::Limits {
+        bytes: (AVATAR_MAX_PIXELS * 8) as usize,
+    };
+    let mut decoder = png::Decoder::new_with_limits(std::io::Cursor::new(bytes), limits);
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    let (w, h) = reader.info().size();
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > AVATAR_MAX_PIXELS {
+        return Err("avatar picture is too big".into());
+    }
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let px = buf.get(..info.buffer_size()).ok_or("short avatar PNG")?;
+    let rgba = avatar_rgba(px, info.color_type);
+    if rgba.len() != (info.width as usize) * (info.height as usize) {
+        return Err("short avatar PNG".into());
+    }
+    Ok((rgba, info.width, info.height))
+}
+
+fn avatar_rgba(buf: &[u8], ct: png::ColorType) -> Vec<[u8; 4]> {
+    match ct {
+        png::ColorType::Rgba => buf
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| [p[0], p[1], p[2], p[3]])
+            .collect(),
+        png::ColorType::Rgb => buf
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => buf
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        _ => buf.iter().map(|&g| [g, g, g, 255]).collect(),
+    }
+}
+
+fn decode_jpeg_rgba(bytes: &[u8]) -> Result<(Vec<[u8; 4]>, u32, u32), String> {
+    let mut decoder = jpeg_decoder::Decoder::new(std::io::Cursor::new(bytes));
+    let data = decoder.decode().map_err(|e| e.to_string())?;
+    let info = decoder.info().ok_or("no avatar JPEG info")?;
+    let (w, h) = (u32::from(info.width), u32::from(info.height));
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > AVATAR_MAX_PIXELS {
+        return Err("avatar JPEG is too big".into());
+    }
+    let rgba: Vec<[u8; 4]> = match info.pixel_format {
+        jpeg_decoder::PixelFormat::RGB24 => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        jpeg_decoder::PixelFormat::L8 => data.iter().map(|&g| [g, g, g, 255]).collect(),
+        jpeg_decoder::PixelFormat::L16 => data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| [p[0], p[0], p[0], 255])
+            .collect(),
+        jpeg_decoder::PixelFormat::CMYK32 => data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| {
+                let k = u16::from(255 - p[3]);
+                let ch = |v: u8| ((u16::from(255 - v) * k + 127) / 255) as u8;
+                [ch(p[0]), ch(p[1]), ch(p[2]), 255]
+            })
+            .collect(),
+    };
+    if rgba.len() != (w as usize) * (h as usize) {
+        return Err("short avatar JPEG".into());
+    }
+    Ok((rgba, w, h))
+}
+
+fn scale_avatar(src: &[[u8; 4]], w: u32, h: u32, size: u32) -> Image {
+    let side = w.min(h).max(1);
+    let sx = (w - side) / 2;
+    let sy = (h - side) / 2;
+    let mut px = Vec::with_capacity((size * size) as usize);
+    let mut alpha = Vec::with_capacity((size * size) as usize);
+    for dy in 0..size {
+        let y0 = sy + dy * side / size;
+        let y1 = (sy + ((dy + 1) * side / size).max(dy * side / size + 1))
+            .min(sy + side)
+            .min(h);
+        for dx in 0..size {
+            let x0 = sx + dx * side / size;
+            let x1 = (sx + ((dx + 1) * side / size).max(dx * side / size + 1))
+                .min(sx + side)
+                .min(w);
+            let mut acc = [0u64; 4];
+            let mut n = 0u64;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let [r, g, b, a] = src[(y * w + x) as usize];
+                    let a = u64::from(a);
+                    acc[0] += u64::from(r) * a;
+                    acc[1] += u64::from(g) * a;
+                    acc[2] += u64::from(b) * a;
+                    acc[3] += a;
+                    n += 1;
+                }
+            }
+            if acc[3] == 0 || n == 0 {
+                px.push(rgb(0, 0, 0));
+                alpha.push(0);
+            } else {
+                let ch = |v: u64| (v / acc[3]) as u8;
+                px.push(rgb(ch(acc[0]), ch(acc[1]), ch(acc[2])));
+                alpha.push((acc[3] / n) as u8);
+            }
+        }
+    }
+    let mut image = Image {
+        w: size as i32,
+        h: size as i32,
+        px,
+        alpha,
+    };
+    image.round(6);
+    image
 }
 
 fn is_temp_id(id: u32) -> bool {
@@ -3879,13 +4054,17 @@ impl Page for DeltaChat {
                         } else {
                             None
                         };
-                        widgets::AppItem {
-                            label: &c.name,
-                            note: &c.summary,
-                            visual: widgets::Visual::Letter {
+                        let visual = match &c.avatar {
+                            Some(image) => widgets::Visual::Image(image.as_ref()),
+                            None => widgets::Visual::Letter {
                                 ch: c.letter,
                                 tint: c.color,
                             },
+                        };
+                        widgets::AppItem {
+                            label: &c.name,
+                            note: &c.summary,
+                            visual,
                             pinned: false,
                             count: 0,
                             tag,
@@ -4371,5 +4550,50 @@ mod help_tests {
                 "Help lacks {key} for emoji command {id}: {emoji:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod avatar_tests {
+    use super::*;
+
+    fn write_temp(name: &str, bytes: &[u8]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("cpz-delta-avatar-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn png_avatar() -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, 40, 20);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut writer = enc.write_header().unwrap();
+        let mut data = Vec::new();
+        for y in 0..20u8 {
+            for x in 0..40u8 {
+                data.extend([x * 6, y * 10, 180, 255]);
+            }
+        }
+        writer.write_image_data(&data).unwrap();
+        drop(writer);
+        out
+    }
+
+    #[test]
+    fn avatars_decode_png_and_jpeg_to_a_rounded_tile() {
+        let png = write_temp("avatar.png", &png_avatar());
+        let from_png = decode_avatar(&png).unwrap();
+        assert_eq!((from_png.w, from_png.h), (24, 24));
+        assert_eq!(from_png.alpha[12 * 24 + 12], 255);
+        assert_eq!(from_png.alpha[0], 0, "the tile corners are rounded");
+        let jpeg = write_temp("avatar.jpg", include_bytes!("../tests/support/avatar.jpg"));
+        let from_jpeg = decode_avatar(&jpeg).unwrap();
+        assert_eq!((from_jpeg.w, from_jpeg.h), (24, 24));
+        assert_eq!(from_jpeg.alpha[12 * 24 + 12], 255);
+        let junk = write_temp("avatar.bin", b"not a picture");
+        assert!(decode_avatar(&junk).is_err());
     }
 }

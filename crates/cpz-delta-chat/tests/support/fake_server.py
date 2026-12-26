@@ -3,14 +3,35 @@
 line at a time on stdin/stdout and logs every request beside itself."""
 import json
 import os
+import struct
 import sys
 import time
+import zlib
 
 SCENARIO = "__SCENARIO__"
 slow_send = SCENARIO == "slow_send"
 slow_send = slow_send
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                    os.path.basename(__file__) + ".log")
+AVATAR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                      "alice-avatar.png")
+with open(AVATAR, "wb") as _f:
+    _w = _h = 32
+    _rows = bytearray()
+    for _y in range(_h):
+        _rows.append(0)
+        for _x in range(_w):
+            if (_x - 16) ** 2 + (_y - 16) ** 2 <= 100:
+                _rows.extend((245, 190, 70))
+            else:
+                _rows.extend((60 + _x * 4, 90 + _y * 4, 200 - _x * 2))
+    def _chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    _f.write(b"\x89PNG\r\n\x1a\n"
+             + _chunk(b"IHDR", struct.pack(">IIBBBBB", _w, _h, 8, 2, 0, 0, 0))
+             + _chunk(b"IDAT", zlib.compress(bytes(_rows)))
+             + _chunk(b"IEND", b""))
 
 lock = None
 accounts = [] if SCENARIO == "fresh" else [1]
@@ -97,6 +118,7 @@ def make_message(mid, chat, from_id, text, timestamp, info=False,
 def seed():
     chats[10] = {
         "kind": "ChatListItem", "id": 10, "name": "Alice",
+        "profileImage": AVATAR, "avatarPath": AVATAR,
         "color": "#347700", "chatType": "Single",
         "summaryText1": "", "summaryText2": "See you at 6 👋",
         "summaryStatus": 0, "freshMessageCounter": 2,

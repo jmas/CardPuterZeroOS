@@ -23,10 +23,12 @@ connected.
 ## Chats
 
 The chat list shows each chat's name, last message or summary and a count of
-fresh messages on the right. Each chat has a colored rounded tile with its first letter:
-the core's chat color, or a stable color derived from the name and id when the
-core gives none. A contact request is tagged `New`. Enter opens the selected
-chat.
+fresh messages on the right. Each chat shows its `profileImage` from the core
+when one is set: a rounded 24 px tile decoded from PNG or JPEG and cached by
+path. Without a picture, or when it cannot be decoded, the tile falls back to
+the chat's first letter on the core's chat color, or a stable color derived
+from the name and id when the core gives none. A contact request is tagged
+`New`. Enter opens the selected chat.
 
 The action bar and menu:
 
@@ -207,7 +209,8 @@ and its error, opening chats, scrolling, sending text and files, clearing a
 pending attachment before a new text sends, the Files screen opening,
 downloading and saving attachments, new chat by email, joining an invite,
 groups, reactions on a sent message, sending and removing a reaction, scrolling
-with the nav letters, and the menu. The frames pass `gh0st_ui::lint`.
+with the nav letters, and the menu. Unit tests decode PNG and JPEG avatar
+pictures into rounded tiles. The frames pass `gh0st_ui::lint`.
 
 ```sh
 cargo test -p cpz-delta-chat

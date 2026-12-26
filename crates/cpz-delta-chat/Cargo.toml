@@ -14,4 +14,6 @@ path = "src/main.rs"
 gh0st-app.workspace = true
 gh0st-core.workspace = true
 gh0st-ui.workspace = true
+jpeg-decoder = { version = "0.3", default-features = false }
 libc.workspace = true
+png = "0.17"

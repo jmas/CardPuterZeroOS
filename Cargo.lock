@@ -171,7 +171,9 @@ dependencies = [
  "gh0st-app",
  "gh0st-core",
  "gh0st-ui",
+ "jpeg-decoder",
  "libc",
+ "png",
 ]
 
 [[package]]
@@ -488,6 +490,12 @@ checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "hybrid-array",
 ]
+
+[[package]]
+name = "jpeg-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
 
 [[package]]
 name = "kurbo"
