@@ -22,6 +22,7 @@ members = [
     "crates/gh0st-keyboard",
     "crates/gh0st-desktop",
     "crates/gh0st-wayland",
+    "crates/cpz-vibra",
 ]
 
 [workspace.package]

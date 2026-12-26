@@ -52,6 +52,11 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   free for an app's own commands. Fn+K is Home, and reaches pages as
   `Key::Other(codes::HOME)`. On Home a field moves its caret to the start
   and a list goes to its first row.
+- 2026-12-24: `Page::palette` gives a page its own palette instead of the
+  OS one, for an app that keeps its look on every theme; the app draws its
+  top bar in it too. `gfx::theme::parse_palette` builds one from a scheme
+  text. `Ui::covered()` is true while the menu, Help, a dialog or the
+  busy card is over the page.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

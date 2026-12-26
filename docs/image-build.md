@@ -73,7 +73,7 @@ both install from it.
 2. **debs.** The pinned debs become a local repo. Our packages build:
    - `cargo build` for gh0st, gh0st-settings, gh0st-term, gh0st-update,
      gh0st-store, gh0st-camera, gh0st-keyring, gh0st-files, gh0st-text,
-     gh0st-media and gh0st-keyboard.
+     gh0st-media, gh0st-keyboard and cpz-vibra.
    - The camera helper (C++), against `libcamera-dev` unpacked into a
      sysroot. That deb's `use` is `camera-build`, so it is fetched but never
      installed. `os/build.sh camd` builds the helper alone into

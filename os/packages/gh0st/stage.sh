@@ -15,6 +15,9 @@ install -m 755 "$out/gh0st-text" "$dest/usr/bin/gh0st-text"
 # Tools that call xdg-open get gh0st open (preinst diverts xdg-utils').
 ln -s gh0st "$dest/usr/bin/xdg-open"
 install -m 755 "$out/gh0st-keyboard" "$dest/usr/bin/gh0st-keyboard"
+install -m 755 "$out/cpz-vibra" "$dest/usr/bin/cpz-vibra"
+install -D -m 644 "$SRC/crates/cpz-vibra/icon.png" \
+    "$dest/usr/share/APPLaunch/share/images/cpz-vibra.png"
 ln -s gh0st "$dest/usr/bin/gh0st-shell"
 # pkexec runs the helper by this path. A hard link: the same root-owned file,
 # not a symlink, which pkexec refuses.
@@ -24,7 +27,7 @@ install -D -m 644 -t "$dest/usr/share/gh0st/applications" \
     "$pk/applications/settings.desktop" "$pk/applications/store.desktop" \
     "$pk/applications/update.desktop" "$pk/applications/keyring.desktop" \
     "$pk/applications/files.desktop" "$pk/applications/text.desktop" \
-    "$pk/applications/keyboard.desktop"
+    "$pk/applications/keyboard.desktop" "$pk/applications/cpz-vibra.desktop"
 install -D -m 644 "$pk/polkit/50-gh0st.rules" "$dest/usr/share/polkit-1/rules.d/50-gh0st.rules"
 install -D -m 644 "$pk/polkit/org.gh0st.policy" \
     "$dest/usr/share/polkit-1/actions/org.gh0st.policy"
