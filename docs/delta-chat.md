@@ -147,7 +147,9 @@ text queued behind it. Later messages sent before the 15 seconds wait until
 the timer clears the stuck file. If the core did deliver normally before
 then, its own `sent` state is used and nothing local is created. Files shows
 the file as `Sent`, and open, save and delete still work on it. `Delete file`
-removes it by hand too.
+removes it by hand too. Reactions on a ghosted attachment are fetched from
+the core with `get_message_reactions`, so a contact's reaction shows even
+after the message left the core's chat list.
 
 The Files screen (`o` in a chat, or the menu's `Files`) lists every
 attachment in the chat with its size and state: `Ready`, `Not downloaded`,

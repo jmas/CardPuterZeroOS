@@ -399,6 +399,32 @@ fn a_stuck_attachment_is_removed_before_sending_a_text() {
 }
 
 #[test]
+fn a_reaction_on_a_stuck_attachment_is_fetched_after_ghosting() {
+    let (script, log) = server("stuck_reaction");
+    let (_home, mut d) = driver(script);
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
+    d.keys("enter");
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
+    assert!(pump_until(&mut d, 5000, |_| has(&log, "get_messages")));
+    d.pump(200);
+    d.keys("enter\ntype after stuck file\nenter");
+    assert!(
+        pump_until(&mut d, 5000, |_| has_param(&log, "delete_messages", "8")),
+        "removes the stuck attachment"
+    );
+    assert!(
+        pump_until(&mut d, 5000, |_| has_param(
+            &log,
+            "get_message_reactions",
+            "[1,8]"
+        )),
+        "fetches reactions for the removed attachment"
+    );
+    d.pump(200);
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+}
+
+#[test]
 fn profile_edits_name_and_photo() {
     let (script, log) = server("ready");
     let dir = script.parent().unwrap().join("work");

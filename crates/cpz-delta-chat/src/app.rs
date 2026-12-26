@@ -144,6 +144,7 @@ enum Ask {
     ProfileAvatar,
     SavedProfile { message: &'static str },
     Reacted { removed: bool },
+    GhostReactions { chat: u32, msg_id: u32 },
     ChatContact { chat: u32 },
     ChatContacts { chat: u32 },
 }
@@ -838,6 +839,41 @@ impl DeltaChat {
             }
         }
         view.messages.sort_by_key(|m| (m.timestamp, m.id));
+    }
+
+    fn refresh_ghost_reactions(&mut self, chat: u32, cx: &mut Cx) {
+        let Some(account) = self.account else {
+            return;
+        };
+        let ids: Vec<u32> = self
+            .ghosts
+            .iter()
+            .filter(|g| g.chat == chat)
+            .map(|g| g.msg.id)
+            .collect();
+        for msg_id in ids {
+            self.ask(
+                cx,
+                "get_message_reactions",
+                &format!("{account},{msg_id}"),
+                Ask::GhostReactions { chat, msg_id },
+            );
+        }
+    }
+
+    fn set_ghost_reactions(&mut self, chat: u32, msg_id: u32, reactions: Vec<Reaction>) {
+        if let Some(g) = self
+            .ghosts
+            .iter_mut()
+            .find(|g| g.chat == chat && g.msg.id == msg_id)
+        {
+            g.msg.reactions = reactions.clone();
+        }
+        if let Some(view) = self.chat.as_mut().filter(|c| c.id == chat)
+            && let Some(m) = view.messages.iter_mut().find(|m| m.id == msg_id)
+        {
+            m.reactions = reactions;
+        }
     }
 
     fn copy_to_sent_cache(&self, m: &Message) -> Option<String> {
@@ -1962,6 +1998,8 @@ impl DeltaChat {
                             c.loading = false;
                             c.stick_bottom.set(true);
                         }
+                        self.inject_ghosts(chat);
+                        self.refresh_ghost_reactions(chat, cx);
                         return;
                     }
                     let Some(account) = self.account else {
@@ -2014,6 +2052,7 @@ impl DeltaChat {
                     self.sync_files();
                     self.advance_pending(cx);
                     self.check_stuck_attachments(cx, false);
+                    self.refresh_ghost_reactions(chat, cx);
                     if let Some(account) = self.account
                         && !seen.is_empty()
                     {
@@ -2296,6 +2335,12 @@ impl DeltaChat {
                     );
                 }
             },
+            Ask::GhostReactions { chat, msg_id } => {
+                if let Ok(value) = result {
+                    let reactions = parse_reactions(Some(&value));
+                    self.set_ghost_reactions(chat, msg_id, reactions);
+                }
+            }
             Ask::Reacted { removed } => match result {
                 Ok(_) => {
                     if let Some(chat) = self.chat.as_ref().map(|c| c.id) {
@@ -4737,6 +4782,48 @@ mod tests {
         assert_eq!(reactions[1].emoji, "❤");
         assert_eq!(reactions[1].count, 1);
         assert!(!reactions[1].from_self);
+    }
+
+    #[test]
+    fn ghost_reactions_update_the_ghost_and_the_open_chat() {
+        let mut page = DeltaChat::new();
+        let message = Message {
+            id: 8,
+            text: String::new(),
+            timestamp: 0,
+            is_info: false,
+            error: None,
+            view_type: "File".into(),
+            file_name: Some("report.txt".into()),
+            file_path: None,
+            local_path: None,
+            file_bytes: 0,
+            download_state: "Done".into(),
+            state: 26,
+            sender: "You".into(),
+            reactions: Vec::new(),
+        };
+        page.ghosts.push(Ghost {
+            chat: 10,
+            msg: message.clone(),
+        });
+        let mut view = ChatView::new(10, "Alice".into(), false);
+        view.messages.push(message);
+        page.chat = Some(view);
+        page.set_ghost_reactions(
+            10,
+            8,
+            vec![Reaction {
+                emoji: "👍".into(),
+                count: 1,
+                from_self: false,
+            }],
+        );
+        assert_eq!(page.ghosts[0].msg.reactions.len(), 1);
+        let shown = &page.chat.as_ref().unwrap().messages[0];
+        assert_eq!(shown.reactions.len(), 1);
+        let block = block_layout(&Theme::default(), 150, shown, true);
+        assert!(!block.reaction_rows.is_empty());
     }
 
     #[test]

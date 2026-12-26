@@ -46,6 +46,7 @@ event_waiter = None
 reaction_sent = False
 chats = {}
 messages = {}
+ghost_reactions = {}
 profile = {"displayname": "Me", "selfavatar": None}
 
 
@@ -160,7 +161,7 @@ def seed():
 
 if SCENARIO in ("ready", "slow_send", "incoming", "reaction", "reaction_send"):
     seed()
-elif SCENARIO == "stuck":
+elif SCENARIO in ("stuck", "stuck_reaction"):
     seed()
     messages[10].append(
         make_message(8, 10, 1, "", 1700000500, view="File",
@@ -378,6 +379,22 @@ for line in sys.stdin:
             messages[cid] = [m for m in messages[cid] if m["id"] not in wanted]
         reply(rid, None)
         emit("MsgsChanged", chatId=0, msgId=0)
+        if SCENARIO == "stuck_reaction" and 8 in wanted:
+            ghost_reactions["8"] = {
+                "reactionsByContact": {"10": ["👍"]},
+                "reactions": [{"emoji": "👍", "count": 1,
+                               "isFromSelf": False}],
+            }
+            emit("ReactionsChanged", chatId=10, msgId=8, contactId=10,
+                 reaction="👍")
+    elif method == "get_message_reactions":
+        mid = params[1]
+        found = ghost_reactions.get(str(mid))
+        for ms in messages.values():
+            for m in ms:
+                if m["id"] == mid:
+                    found = m.get("reactions")
+        reply(rid, found)
     elif method == "save_msg_file":
         path = params[2]
         with open(path, "wb") as f:
