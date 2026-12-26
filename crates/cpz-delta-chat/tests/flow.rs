@@ -723,7 +723,7 @@ fn reactions_on_a_sent_message_refresh_from_the_core() {
 }
 
 #[test]
-fn a_reaction_can_be_sent_to_the_last_message_and_removed() {
+fn a_reaction_targets_the_last_received_message_and_can_be_removed() {
     let (script, log) = server("reaction_send");
     let (_home, mut d) = driver(script);
     assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
@@ -731,12 +731,27 @@ fn a_reaction_can_be_sent_to_the_last_message_and_removed() {
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
     assert!(pump_until(&mut d, 5000, |_| has(&log, "get_messages")));
     d.pump(200);
+    d.keys("enter");
+    d.keys("type My note\nenter");
+    assert!(
+        pump_until(&mut d, 5000, |_| has_param(
+            &log,
+            "misc_send_text_message",
+            "My note"
+        )),
+        "sends an own message after the received one"
+    );
+    d.pump(300);
     d.keys("shift+r");
     assert!(pump_until(&mut d, 1000, |d| d.title() == "React"));
     assert!(d.lint().is_empty(), "{:?}", d.lint());
     d.keys("enter");
     assert!(pump_until(&mut d, 3000, |d| d.toast() == Some("Reaction sent")));
     assert!(has_param(&log, "send_reaction", "[1,6,["));
+    assert!(
+        !has_param(&log, "send_reaction", "[1,100,"),
+        "the own message is not the reaction target"
+    );
     assert!(pump_until(&mut d, 3000, |d| d.title() == "Alice"));
     d.pump(300);
     d.keys("shift+r");

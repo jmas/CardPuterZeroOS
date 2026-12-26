@@ -872,11 +872,16 @@ impl DeltaChat {
             c.messages
                 .iter()
                 .rev()
-                .find(|m| !m.is_info && !is_temp_id(m.id) && !ghost_ids.contains(&m.id))
+                .find(|m| {
+                    !m.is_info
+                        && !is_temp_id(m.id)
+                        && !ghost_ids.contains(&m.id)
+                        && m.sender != "You"
+                })
                 .map(|m| m.id)
         });
         let Some(msg_id) = target else {
-            cx.toast_tone(Tone::Warning, "No message to react to");
+            cx.toast_tone(Tone::Warning, "No message from others");
             return;
         };
         self.reaction_msg = Some(msg_id);
@@ -2999,7 +3004,7 @@ impl Page for DeltaChat {
                     );
                     c.add(Command::action(SEND_EMOJI, "Emoji").keys("e").opens());
                     c.add(
-                        Command::action(REACT, "React to last message")
+                        Command::action(REACT, "React to last received")
                             .keys("R")
                             .opens(),
                     );

@@ -46,7 +46,7 @@ The action bar and menu:
 | Chat | `5`, `w` | Write a message |
 | Chat | `7` (single) or `6` (group), `t` | Send a file from the file chooser |
 | Chat | `e` | Pick an emoji and put it in the message field |
-| Chat | `R` (Shift+R) | React to the last message; pick the same emoji again to remove it |
+| Chat | `R` (Shift+R) | React to the last message from another user; pick the same emoji again to remove it |
 | Composing | `Ctrl+E` | Pick an emoji at the caret |
 | Chat | `o` | Open the chat's Files list |
 | Group | `7`, `a` | Add a member by email address |
@@ -79,10 +79,10 @@ returns to the bottom. Emoji reactions come from the core with the messages,
 so they show on sent and received bubbles as rounded chips under the bubble
 with their count. Your own reactions are tinted. A `ReactionsChanged` event
 fetches the chat's messages again, so a reaction from a contact appears
-without reopening the chat. `React to last message` (`R`, Shift+R) opens the
+without reopening the chat. `React to last received` (`R`, Shift+R) opens the
 same emoji grid in reaction mode and sends the picked emoji to the newest
-message that is not an info line, a pending local message or a removed stuck
-file. Picking your current reaction again sends an empty reaction, which
+message from another user. It skips your own messages, info lines, pending
+local messages and removed stuck files. Picking your current reaction again sends an empty reaction, which
 removes it; picking another emoji replaces it. Help (`Fn+H`) lists the scroll
 keys as Fn+F, Fn+X, Fn+L, Fn+M, Fn+K and Fn+N, the emoji grid's arrows, and
 `Ctrl+E` for the emoji picker at the caret. Plain `f`, `x` and `z`/`c` keep
