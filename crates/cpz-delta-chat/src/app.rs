@@ -49,6 +49,20 @@ const FILES_DELETE: u32 = 27;
 const SEND_EMOJI: u32 = 28;
 const EMOJI_FIND: u32 = 29;
 const REACT: u32 = 30;
+const SCROLL_UP: u32 = 31;
+const SCROLL_DOWN: u32 = 32;
+const SCROLL_PAGE_UP: u32 = 33;
+const SCROLL_PAGE_DOWN: u32 = 34;
+const SCROLL_TOP: u32 = 35;
+const SCROLL_BOTTOM: u32 = 36;
+const EMOJI_UP: u32 = 37;
+const EMOJI_DOWN: u32 = 38;
+const EMOJI_LEFT: u32 = 39;
+const EMOJI_RIGHT: u32 = 40;
+const EMOJI_PAGE_UP: u32 = 41;
+const EMOJI_PAGE_DOWN: u32 = 42;
+const EMOJI_TOP: u32 = 43;
+const EMOJI_BOTTOM: u32 = 44;
 
 const D_FILE_DELETE: u32 = 105;
 
@@ -935,6 +949,34 @@ impl DeltaChat {
         self.emoji_search.start();
         self.emoji_at = 0;
         self.emoji_top = 0;
+    }
+
+    fn move_emoji(&mut self, key: Key) {
+        let results = self.emoji_results();
+        let last = results.len().saturating_sub(1);
+        let at = match key {
+            Key::Up => self.emoji_at.saturating_sub(EMOJI_COLS),
+            Key::Down => (self.emoji_at + EMOJI_COLS).min(last),
+            Key::Left => self.emoji_at.saturating_sub(1),
+            Key::Right => (self.emoji_at + 1).min(last),
+            Key::Other(codes::PAGEUP) => self.emoji_at.saturating_sub(EMOJI_COLS * EMOJI_ROWS),
+            Key::Other(codes::PAGEDOWN) => (self.emoji_at + EMOJI_COLS * EMOJI_ROWS).min(last),
+            Key::Other(codes::HOME) => 0,
+            Key::Other(codes::END) => last,
+            _ => self.emoji_at,
+        };
+        self.emoji_at = at.min(last);
+        let row = self.emoji_at / EMOJI_COLS;
+        if row < self.emoji_top {
+            self.emoji_top = row;
+        } else if row >= self.emoji_top + EMOJI_ROWS {
+            self.emoji_top = row + 1 - EMOJI_ROWS;
+        }
+        let max_top = results
+            .len()
+            .div_ceil(EMOJI_COLS)
+            .saturating_sub(EMOJI_ROWS);
+        self.emoji_top = self.emoji_top.min(max_top);
     }
 
     fn send_composer(&mut self, cx: &mut Cx) {
@@ -2904,59 +2946,115 @@ impl Page for DeltaChat {
                 c.add(Command::action(ACCOUNT, "Account").keys("a").opens());
                 c.add(Command::toggle(AUTOSTART, "Start automatically", self.autostart).keys("u"));
             }
-            Screen::Chat if !self.composing => {
-                let is_group = self.chat.as_ref().is_some_and(|c| c.is_group);
+            Screen::Chat => {
                 c.group("Chat");
-                let file_key = if is_group { 6 } else { 7 };
                 c.add(
-                    Command::action(WRITE, "Write")
-                        .keys("w")
-                        .chip(5, "pencil", "Write")
-                        .opens(),
-                );
-                c.add(Command::action(SEND_EMOJI, "Emoji").keys("e").opens());
-                c.add(
-                    Command::action(REACT, "React to last message")
-                        .keys("x")
-                        .opens(),
+                    Command::action(SCROLL_UP, "Scroll up")
+                        .keys("Up")
+                        .keys_only()
+                        .repeats(),
                 );
                 c.add(
-                    Command::action(SEND_FILE, "Send file")
-                        .keys("t")
-                        .chip(file_key, "paperclip", "File")
-                        .opens(),
+                    Command::action(SCROLL_DOWN, "Scroll down")
+                        .keys("Down")
+                        .keys_only()
+                        .repeats(),
                 );
-                if is_group {
+                c.add(
+                    Command::action(SCROLL_PAGE_UP, "Page up")
+                        .keys("PgUp")
+                        .keys_only()
+                        .repeats(),
+                );
+                c.add(
+                    Command::action(SCROLL_PAGE_DOWN, "Page down")
+                        .keys("PgDn")
+                        .keys_only()
+                        .repeats(),
+                );
+                c.add(
+                    Command::action(SCROLL_TOP, "Top of chat")
+                        .keys("Home")
+                        .keys_only(),
+                );
+                c.add(
+                    Command::action(SCROLL_BOTTOM, "Bottom of chat")
+                        .keys("End")
+                        .keys_only(),
+                );
+                if self.composing {
                     c.add(
-                        Command::action(ADD_MEMBER, "Add member")
-                            .keys("a")
-                            .chip(7, "user-plus", "Add")
+                        Command::action(SEND_EMOJI, "Emoji at caret")
+                            .keys("Ctrl+e")
+                            .keys_only(),
+                    );
+                } else {
+                    let is_group = self.chat.as_ref().is_some_and(|c| c.is_group);
+                    let file_key = if is_group { 6 } else { 7 };
+                    c.add(
+                        Command::action(WRITE, "Write")
+                            .keys("w")
+                            .chip(5, "pencil", "Write")
+                            .opens(),
+                    );
+                    c.add(Command::action(SEND_EMOJI, "Emoji").keys("e").opens());
+                    c.add(
+                        Command::action(REACT, "React to last message")
+                            .keys("R")
+                            .opens(),
+                    );
+                    c.add(
+                        Command::action(SEND_FILE, "Send file")
+                            .keys("t")
+                            .chip(file_key, "paperclip", "File")
+                            .opens(),
+                    );
+                    if is_group {
+                        c.add(
+                            Command::action(ADD_MEMBER, "Add member")
+                                .keys("a")
+                                .chip(7, "user-plus", "Add")
+                                .opens(),
+                        );
+                    }
+                    c.add(Command::action(OPEN_FILES, "Files").keys("o").opens());
+                    c.add(Command::action(MARK_READ, "Mark read").keys("m"));
+                    c.add(Command::action(RELOAD, "Reload").keys("r"));
+                    let label = if is_group {
+                        "Leave group"
+                    } else {
+                        "Delete chat"
+                    };
+                    c.add(
+                        Command::action(LEAVE_OR_DELETE, label)
+                            .keys(if is_group { "l" } else { "d" })
+                            .confirm()
                             .opens(),
                     );
                 }
-                c.add(Command::action(OPEN_FILES, "Files").keys("o").opens());
-                c.add(Command::action(MARK_READ, "Mark read").keys("m"));
-                c.add(Command::action(RELOAD, "Reload").keys("r"));
-                let label = if is_group {
-                    "Leave group"
-                } else {
-                    "Delete chat"
-                };
-                c.add(
-                    Command::action(LEAVE_OR_DELETE, label)
-                        .keys(if is_group { "l" } else { "d" })
-                        .confirm()
-                        .opens(),
-                );
             }
-            Screen::Emoji if !self.emoji_search.active() => {
+            Screen::Emoji => {
                 c.group("Emoji");
-                c.add(
-                    Command::action(EMOJI_FIND, "Search by name")
-                        .keys("s")
-                        .chip(6, "search", "Find")
-                        .opens(),
-                );
+                if !self.emoji_search.active() {
+                    c.add(
+                        Command::action(EMOJI_FIND, "Search by name")
+                            .keys("s")
+                            .chip(6, "search", "Find")
+                            .opens(),
+                    );
+                    for (id, label, key) in [
+                        (EMOJI_LEFT, "Left", "Left"),
+                        (EMOJI_RIGHT, "Right", "Right"),
+                        (EMOJI_UP, "Up", "Up"),
+                        (EMOJI_DOWN, "Down", "Down"),
+                        (EMOJI_PAGE_UP, "Page up", "PgUp"),
+                        (EMOJI_PAGE_DOWN, "Page down", "PgDn"),
+                        (EMOJI_TOP, "First", "Home"),
+                        (EMOJI_BOTTOM, "Last", "End"),
+                    ] {
+                        c.add(Command::action(id, label).keys(key).keys_only().repeats());
+                    }
+                }
             }
             Screen::Files => {
                 c.group("Files");
@@ -3048,6 +3146,20 @@ impl Page for DeltaChat {
             SEND_EMOJI => self.open_emoji_picker(),
             EMOJI_FIND => self.start_emoji_search(),
             REACT => self.open_reaction_picker(cx),
+            SCROLL_UP => self.scroll_chat(Key::Up),
+            SCROLL_DOWN => self.scroll_chat(Key::Down),
+            SCROLL_PAGE_UP => self.scroll_chat(Key::Other(codes::PAGEUP)),
+            SCROLL_PAGE_DOWN => self.scroll_chat(Key::Other(codes::PAGEDOWN)),
+            SCROLL_TOP => self.scroll_chat(Key::Other(codes::HOME)),
+            SCROLL_BOTTOM => self.scroll_chat(Key::Other(codes::END)),
+            EMOJI_UP => self.move_emoji(Key::Up),
+            EMOJI_DOWN => self.move_emoji(Key::Down),
+            EMOJI_LEFT => self.move_emoji(Key::Left),
+            EMOJI_RIGHT => self.move_emoji(Key::Right),
+            EMOJI_PAGE_UP => self.move_emoji(Key::Other(codes::PAGEUP)),
+            EMOJI_PAGE_DOWN => self.move_emoji(Key::Other(codes::PAGEDOWN)),
+            EMOJI_TOP => self.move_emoji(Key::Other(codes::HOME)),
+            EMOJI_BOTTOM => self.move_emoji(Key::Other(codes::END)),
             SEND_FILE => self.pick_send_file(cx),
             SAVE_FILE => self.pick_save_file(cx),
             FILES_DELETE => self.delete_file(cx),
@@ -3649,42 +3761,15 @@ impl Page for DeltaChat {
                         None => {}
                     }
                 }
-                let results = self.emoji_results();
-                let last = results.len().saturating_sub(1);
-                let at = match key {
-                    Key::Up => self.emoji_at.saturating_sub(EMOJI_COLS),
-                    Key::Down => (self.emoji_at + EMOJI_COLS).min(last),
-                    Key::Left => self.emoji_at.saturating_sub(1),
-                    Key::Right => (self.emoji_at + 1).min(last),
-                    Key::Other(codes::PAGEUP) => {
-                        self.emoji_at.saturating_sub(EMOJI_COLS * EMOJI_ROWS)
+                if key == Key::Enter {
+                    let results = self.emoji_results();
+                    if let Some(&idx) = results.get(self.emoji_at) {
+                        let emoji = EMOJIS[idx].ch;
+                        self.insert_emoji(emoji, cx);
                     }
-                    Key::Other(codes::PAGEDOWN) => {
-                        (self.emoji_at + EMOJI_COLS * EMOJI_ROWS).min(last)
-                    }
-                    Key::Other(codes::HOME) => 0,
-                    Key::Other(codes::END) => last,
-                    Key::Enter => {
-                        if let Some(&idx) = results.get(self.emoji_at) {
-                            let emoji = EMOJIS[idx].ch;
-                            self.insert_emoji(emoji, cx);
-                        }
-                        return;
-                    }
-                    _ => self.emoji_at,
-                };
-                self.emoji_at = at.min(last);
-                let row = self.emoji_at / EMOJI_COLS;
-                if row < self.emoji_top {
-                    self.emoji_top = row;
-                } else if row >= self.emoji_top + EMOJI_ROWS {
-                    self.emoji_top = row + 1 - EMOJI_ROWS;
+                    return;
                 }
-                let max_top = results
-                    .len()
-                    .div_ceil(EMOJI_COLS)
-                    .saturating_sub(EMOJI_ROWS);
-                self.emoji_top = self.emoji_top.min(max_top);
+                self.move_emoji(key);
             }
             Screen::Chat => {
                 if self.composing {
@@ -4221,5 +4306,65 @@ mod tests {
             assert!(row.width <= 62, "row overflowed: {}", row.width);
         }
         assert!(block.height > t.f.small.line + t.f.body.line + 8);
+    }
+}
+
+#[cfg(test)]
+mod help_tests {
+    use super::*;
+
+    fn keys(page: &DeltaChat) -> Vec<(u32, String)> {
+        let mut commands = Commands::new();
+        page.commands(&mut commands);
+        commands
+            .iter()
+            .map(|command| (command.id(), command.keys_text()))
+            .collect()
+    }
+
+    #[test]
+    fn help_lists_scroll_reaction_and_emoji_shortcuts() {
+        let mut page = DeltaChat::new();
+        page.screen = Screen::Chat;
+        page.chat = Some(ChatView::new(10, "Alice".into(), false));
+        let chat = keys(&page);
+        for (id, key) in [
+            (SCROLL_UP, "Fn+F"),
+            (SCROLL_DOWN, "Fn+X"),
+            (SCROLL_PAGE_UP, "Fn+L"),
+            (SCROLL_PAGE_DOWN, "Fn+M"),
+            (SCROLL_TOP, "Fn+K"),
+            (SCROLL_BOTTOM, "Fn+N"),
+            (REACT, "R"),
+        ] {
+            assert!(
+                chat.iter().any(|(c, k)| *c == id && k == key),
+                "Help lacks {key} for command {id}: {chat:?}"
+            );
+        }
+        page.composing = true;
+        assert!(
+            keys(&page)
+                .iter()
+                .any(|(id, key)| *id == SEND_EMOJI && key == "Ctrl+e")
+        );
+        page.composing = false;
+        page.screen = Screen::Emoji;
+        let emoji = keys(&page);
+        for (id, key) in [
+            (EMOJI_LEFT, "Fn+Z"),
+            (EMOJI_RIGHT, "Fn+C"),
+            (EMOJI_UP, "Fn+F"),
+            (EMOJI_DOWN, "Fn+X"),
+            (EMOJI_PAGE_UP, "Fn+L"),
+            (EMOJI_PAGE_DOWN, "Fn+M"),
+            (EMOJI_TOP, "Fn+K"),
+            (EMOJI_BOTTOM, "Fn+N"),
+        ] {
+            assert!(
+                emoji.iter().any(|(c, k)| *c == id && k == key),
+                "Help lacks {key} for emoji command {id}: {emoji:?}"
+            );
+        }
     }
 }

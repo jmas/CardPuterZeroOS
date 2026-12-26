@@ -182,6 +182,14 @@ fn a_chat_opens_shows_messages_and_sends_text() {
         "f scrolls up, it does not pick a file"
     );
     assert_ne!(d.frame().pixels(), before_scroll.as_slice(), "scroll moves");
+    let before_down = d.frame().pixels().to_vec();
+    d.keys("x");
+    assert_ne!(
+        d.frame().pixels(),
+        before_down.as_slice(),
+        "x still scrolls down"
+    );
+    assert_eq!(d.title(), "Alice");
     d.keys("fn+n");
     assert!(d.lint().is_empty(), "{:?}", d.lint());
     d.keys("enter");
@@ -723,7 +731,7 @@ fn a_reaction_can_be_sent_to_the_last_message_and_removed() {
     assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
     assert!(pump_until(&mut d, 5000, |_| has(&log, "get_messages")));
     d.pump(200);
-    d.keys("x");
+    d.keys("shift+r");
     assert!(pump_until(&mut d, 1000, |d| d.title() == "React"));
     assert!(d.lint().is_empty(), "{:?}", d.lint());
     d.keys("enter");
@@ -731,7 +739,7 @@ fn a_reaction_can_be_sent_to_the_last_message_and_removed() {
     assert!(has_param(&log, "send_reaction", "[1,6,["));
     assert!(pump_until(&mut d, 3000, |d| d.title() == "Alice"));
     d.pump(300);
-    d.keys("x");
+    d.keys("shift+r");
     assert!(pump_until(&mut d, 1000, |d| d.title() == "React"));
     d.keys("enter");
     assert!(pump_until(&mut d, 3000, |d| d.toast() == Some("Reaction removed")));
