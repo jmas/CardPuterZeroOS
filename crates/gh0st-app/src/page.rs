@@ -1140,10 +1140,7 @@ impl Cx<'_> {
     /// A directory for the app's own files, `~/.local/share/<app id>`.
     /// Created on first use.
     pub fn data_dir(&self) -> PathBuf {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/tmp"));
-        let dir = home.join(".local/share").join(&self.s.app_id);
+        let dir = self.s.home.join(".local/share").join(&self.s.app_id);
         let _ = std::fs::create_dir_all(&dir);
         dir
     }

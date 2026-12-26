@@ -298,6 +298,13 @@
       }
     }
   ],
+  "files": [
+    {
+      "name": "deltachat-rpc-server",
+      "url": "https://github.com/deltachat/deltachat-core-rust/releases/download/v2.73.0/deltachat-rpc-server-aarch64-linux",
+      "sha256": "7d963f769909003a796dcb8d2d5f30123b0c505e84db24d9bacc39ebb288bc54"
+    }
+  ],
   "kali": {
     "mirror": "https://http.kali.org/kali",
     "suite": "kali-rolling",

@@ -202,7 +202,7 @@ const STARTERS: [(&str, &str); 5] = [
 
 /// Our apps' ids, which name their data and cache folders. In a sandbox
 /// only the app's own are writable.
-const OUR_APPS: [&str; 10] = [
+const OUR_APPS: [&str; 11] = [
     "gh0st-settings",
     "gh0st-files",
     "gh0st-text",
@@ -213,6 +213,7 @@ const OUR_APPS: [&str; 10] = [
     "gh0st-term",
     "gh0st-camera",
     "gh0st-media",
+    "gh0st-cpz-delta-chat",
 ];
 
 /// Where our programs keep data, under home.

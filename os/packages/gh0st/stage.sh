@@ -15,6 +15,21 @@ install -m 755 "$out/gh0st-text" "$dest/usr/bin/gh0st-text"
 # Tools that call xdg-open get gh0st open (preinst diverts xdg-utils').
 ln -s gh0st "$dest/usr/bin/xdg-open"
 install -m 755 "$out/gh0st-keyboard" "$dest/usr/bin/gh0st-keyboard"
+install -m 755 "$out/cpz-delta-chat" "$dest/usr/bin/cpz-delta-chat"
+install -D -m 755 "$CACHE/files/deltachat-rpc-server" \
+    "$dest/usr/lib/cpz-delta-chat/deltachat-rpc-server"
+install -D -m 644 "$SRC/crates/cpz-delta-chat/icon.png" \
+    "$dest/usr/share/APPLaunch/share/images/cpz-delta-chat.png"
+install -D -m 644 "$SRC/assets/fonts/NotoEmoji.ttf" \
+    "$dest/usr/share/APPLaunch/share/font/NotoEmoji.ttf"
+install -D -m 644 "$SRC/assets/fonts/NotoEmoji-OFL.txt" \
+    "$dest/usr/share/doc/gh0st/NotoEmoji-OFL.txt"
+install -D -m 644 "$SRC/assets/emoji/twemoji.pack" \
+    "$dest/usr/share/APPLaunch/share/emoji/twemoji.pack"
+install -D -m 644 "$SRC/assets/emoji/Twemoji-LICENSE-GRAPHICS.txt" \
+    "$dest/usr/share/doc/gh0st/Twemoji-LICENSE-GRAPHICS.txt"
+install -D -m 644 "$SRC/assets/emoji/Twemoji-LICENSE.txt" \
+    "$dest/usr/share/doc/gh0st/Twemoji-LICENSE.txt"
 ln -s gh0st "$dest/usr/bin/gh0st-shell"
 # pkexec runs the helper by this path. A hard link: the same root-owned file,
 # not a symlink, which pkexec refuses.
@@ -24,7 +39,7 @@ install -D -m 644 -t "$dest/usr/share/gh0st/applications" \
     "$pk/applications/settings.desktop" "$pk/applications/store.desktop" \
     "$pk/applications/update.desktop" "$pk/applications/keyring.desktop" \
     "$pk/applications/files.desktop" "$pk/applications/text.desktop" \
-    "$pk/applications/keyboard.desktop"
+    "$pk/applications/keyboard.desktop" "$pk/applications/cpz-delta-chat.desktop"
 install -D -m 644 "$pk/polkit/50-gh0st.rules" "$dest/usr/share/polkit-1/rules.d/50-gh0st.rules"
 install -D -m 644 "$pk/polkit/org.gh0st.policy" \
     "$dest/usr/share/polkit-1/actions/org.gh0st.policy"

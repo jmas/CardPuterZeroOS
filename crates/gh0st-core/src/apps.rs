@@ -351,6 +351,17 @@ pub fn background_key(file: &str) -> String {
     app_key(file, "background")
 }
 
+/// Whether the shell starts the app behind the home screen at boot and
+/// when it is installed: the user's choice in Settings > Apps, else what
+/// the app declares (`X-Gh0st-Autostart`).
+pub fn autostart(c: &Config, file: &str, declared: bool) -> bool {
+    c.get_bool(&autostart_key(file)).unwrap_or(declared)
+}
+
+pub fn autostart_key(file: &str) -> String {
+    app_key(file, "autostart")
+}
+
 /// The home folder the user put the app in (Settings > Apps). Empty: none.
 pub fn folder(c: &crate::config::Config, file: &str) -> String {
     c.get_str(&folder_key(file))

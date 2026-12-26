@@ -111,6 +111,10 @@ are in `docs/hardware-facts.md`.
   `gh0st-vfb` virtual panel, `src/real.rs` its TV and `src/fake.rs` a fake
   one. `examples/mockups.rs` renders its screens into `mockups/desktop`;
   `docs/desktop.md` is its guide.
+- `crates/cpz-delta-chat`: Delta Chat, an SDK app with its own binary. It
+  runs the pinned `deltachat-rpc-server` as a child over JSON Lines, sets
+  up a chatmail or email account, lists chats, shows messages and sends
+  text. `docs/delta-chat.md` is its guide.
 - `crates/gh0st-wayland`: our Wayland client, as `gh0st-dbus` is for D-Bus.
   The wire format with every length checked, one poll loop, and the wlroots
   protocols the desktop uses: windows (list, focus, close), a virtual
@@ -140,9 +144,10 @@ are in `docs/hardware-facts.md`.
   line, `gh0st-app-audit` reviews one.
 - `os/store/mirror.py`: CI's mirror of M5's registry, a signed catalog on
   our Pages for older engines (`os/build.sh store`).
-- `assets/`: Inter, JetBrains Mono and Terminus (OFL; the Terminus BDFs are
-  kept as published), Lucide icons (ISC), our mark, and the terminal's Nerd
-  Font icons (a subset, `assets/fonts/nerd/README.md`).
+- `assets/`: Inter, JetBrains Mono, Terminus and Noto Emoji (OFL; the
+  Terminus BDFs are kept as published), the Twemoji color emoji pack (CC-BY
+  4.0, `assets/emoji/README.md`), Lucide icons (ISC), our mark, and the
+  terminal's Nerd Font icons (a subset, `assets/fonts/nerd/README.md`).
 - `docs/design.md`: the design system. Frame, colour roles, type, the top bar,
   chips over keys 5-8, keys, dialogs, feedback. `crates/gh0st-ui/examples/design.rs`
   renders its pictures.

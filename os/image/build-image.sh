@@ -18,7 +18,7 @@ OS=$SRC/os
 LOCK=$OS/lock.json
 WORK=/work
 CACHE=$WORK/cache
-export CARGO_HOME=$WORK/cargo-home CARGO_TARGET_DIR=$WORK/target
+export CACHE CARGO_HOME=$WORK/cargo-home CARGO_TARGET_DIR=$WORK/target
 
 KVER=$(jq -r .kernel.release "$LOCK")
 KVERSION=$(jq -r .kernel.version "$LOCK")
@@ -67,6 +67,21 @@ step_fetch() {
         echo "  $name"
         curl -fsSL --retry 3 -o "$f.part" "$url"
         echo "$sha  $f.part" | sha256sum -c --quiet || die "$name: SHA-256 mismatch"
+        mv "$f.part" "$f"
+    done
+
+    log "fetch: pinned files"
+    mkdir -p "$CACHE/files"
+    jq -r '.files[]? | [.name, .url, .sha256] | @tsv' "$LOCK" |
+    while IFS=$'\t' read -r name url sha; do
+        f=$CACHE/files/$name
+        if [ -f "$f" ] && echo "$sha  $f" | sha256sum -c --quiet 2>/dev/null; then
+            continue
+        fi
+        echo "  $name"
+        curl -fsSL --retry 3 -o "$f.part" "$url"
+        echo "$sha  $f.part" | sha256sum -c --quiet || die "$name: SHA-256 mismatch"
+        chmod 755 "$f.part"
         mv "$f.part" "$f"
     done
 
@@ -167,7 +182,7 @@ step_debs() {
     cargo build -q --release --frozen --target aarch64-unknown-linux-musl \
         --manifest-path "$SRC/Cargo.toml" -p gh0st -p gh0st-settings -p gh0st-term -p gh0st-update \
         -p gh0st-store -p gh0st-camera -p gh0st-keyring -p gh0st-files -p gh0st-text -p gh0st-media \
-        -p gh0st-keyboard -p gh0st-desktop
+        -p gh0st-keyboard -p gh0st-desktop -p cpz-delta-chat
     build_camd
     build_mediad
     log "debs"

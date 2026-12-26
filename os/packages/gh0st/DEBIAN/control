@@ -23,7 +23,8 @@ Description: the Gh0st OS shell and Settings
  timedatectl and hostnamectl. Settings and Keyboard talk to bluetoothd
  (bluez) on the system bus. dnsmasq-base and nftables are what
  NetworkManager's shared mode runs for the hotspot: DHCP and DNS, and NAT.
- The Store's engine fetches with curl.
+ Delta Chat (`cpz-delta-chat` and its `deltachat-rpc-server` helper) chats
+ over email. The Store's engine fetches with curl.
  Files opens archives with bsdtar (libarchive-tools) and reaches servers
  with ssh (openssh-client). Apps run sandboxed in bwrap (bubblewrap), under
  gh0st-base's bus policy and audio rules.

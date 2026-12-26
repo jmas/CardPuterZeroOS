@@ -23,6 +23,9 @@ pub struct DesktopEntry {
     /// `X-Gh0st-Background`: the app runs on behind other apps unless the
     /// user says otherwise. Honoured only for an app on the shell link.
     pub background: bool,
+    /// `X-Gh0st-Autostart`: the shell starts it behind the home screen at
+    /// boot and when it is installed, until the user closes it.
+    pub autostart: bool,
     /// `MimeType=`: the file types the app opens.
     pub mime_types: Vec<String>,
     /// `NoDisplay`: not on home or in Settings > Apps, but it may still
@@ -152,6 +155,7 @@ pub fn parse(contents: &str) -> Option<DesktopEntry> {
             "Terminal" => e.terminal = truthy(&v),
             "Sysplause" => e.sysplause = truthy(&v),
             "X-Gh0st-Background" => e.background = truthy(&v),
+            "X-Gh0st-Autostart" => e.autostart = truthy(&v),
             "X-Gh0st-Sandbox" => e.no_sandbox = !truthy(&v),
             "X-Gh0st-Screen" => e.any_screen = v == "any",
             "X-Gh0st-SDK" => e.sdk = sdk_major(&v),

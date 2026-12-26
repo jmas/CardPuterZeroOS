@@ -53,6 +53,9 @@ GH0ST_STAMP=$(changed '%ct.%h' crates native assets packaging Cargo.toml Cargo.l
 # version, or the repo keeps the old deb under the same name.
 libcamera=$(git -C "$root" log -1 --format='%ct.%h' -G'libcamera' -- os/lock.json)
 [ "${libcamera%%.*}" -gt "${GH0ST_STAMP%%.*}" ] 2>/dev/null && GH0ST_STAMP=$libcamera
+# Delta Chat's helper is a pinned file in lock.json rather than a deb.
+deltachat=$(git -C "$root" log -1 --format='%ct' -G'deltachat-rpc-server' -- os/lock.json)
+[ "${deltachat:-0}" -gt "${GH0ST_STAMP%%.*}" ] 2>/dev/null && GH0ST_STAMP=$deltachat
 case $GH0ST_GIT_REV in *.dirty) GH0ST_STAMP=$SOURCE_DATE_EPOCH.$GH0ST_GIT_REV ;; esac
 GH0ST_BASE_STAMP=$(changed '%ct' os/packages/gh0st-base os/repo/gh0st.sources \
     os/repo/gh0st.pref os/repo/gh0st-archive-keyring.pgp)

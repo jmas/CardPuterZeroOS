@@ -146,6 +146,8 @@ pub struct AppRow {
     pub icon: String,
     /// Keeps running when sent to the background instead of pausing.
     pub background: bool,
+    /// Starts behind home at boot and when installed.
+    pub autostart: bool,
     pub pinned: bool,
     /// The folder it sits in on home. Empty: none.
     pub folder: String,
@@ -730,6 +732,12 @@ pub fn build(id: &PageId, s: &State) -> Page {
                             "Run in background",
                             Value::Toggle(a.background),
                             Act::Set(Setting::AppBackground(f())),
+                        ),
+                        Item::new(
+                            "play",
+                            "Start automatically",
+                            Value::Toggle(a.autostart),
+                            Act::Set(Setting::AppAutostart(f())),
                         ),
                         Item::new(
                             "pin",

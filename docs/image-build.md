@@ -68,12 +68,14 @@ both install from it.
 
 1. **fetch.** Every deb in `lock.json` is downloaded and checked by SHA-256:
    the Raspberry Pi kernel, firmware and libcamera, and the stock apps. The
+   Delta Chat RPC server, a pinned static arm64 binary, goes to
+   `cache/files/deltachat-rpc-server`. The
    M5 driver repo is fetched
    at its pinned commit. `cargo fetch` runs here, so later steps are offline.
 2. **debs.** The pinned debs become a local repo. Our packages build:
    - `cargo build` for gh0st, gh0st-settings, gh0st-term, gh0st-update,
      gh0st-store, gh0st-camera, gh0st-keyring, gh0st-files, gh0st-text,
-     gh0st-media and gh0st-keyboard.
+     gh0st-media, gh0st-keyboard, gh0st-desktop and cpz-delta-chat.
    - The camera helper (C++), against `libcamera-dev` unpacked into a
      sysroot. That deb's `use` is `camera-build`, so it is fetched but never
      installed. `os/build.sh camd` builds the helper alone into
@@ -121,7 +123,7 @@ the live index has moved on (libcamera-ipa 0.8, kernel 6.18.60), so a build
 from it would not resolve.
 
 **Base apps.** gh0st, Settings, Updates, the Store, the terminal, Files,
-Text, Media, Camera, Keyboard and Keyring, which are ours, the HDMI
+Text, Media, Camera, Keyboard, Keyring and Delta Chat, which are ours, the HDMI
 desktop (`gh0st-desktop`, `docs/desktop.md`), and the stock Recorder at
 the version the dev device runs. M5's AppStore, Camera, Files
 and Music are not in the image: migration `0002-store` removes the AppStore
@@ -176,7 +178,7 @@ installed.
 | `gh0st-kernel` | Exact-version Depends on the kernel, drivers and firmware, so they move together |
 | `gh0st-no-initramfs` | Provides `linux-initramfs-tool`: the kernel has ext4 and the SD driver built in |
 | `gh0st-panel-modules` | The 15 M5 drivers and our panel driver, overlays, udev rules, firmware files, keymap, `fb_load` (the fallback if the splash fails), M5's `start.elf` and `fixup.dat`, the firmware's splash |
-| `gh0st`, `gh0st-term` | Our binaries, `.desktop` files, polkit files, the `gh0st.service` user unit, `gh0st-setup.service`, the boot splash's drop-in for `fb_load.service` |
+| `gh0st`, `gh0st-term` | Our binaries, `.desktop` files, polkit files, the `gh0st.service` user unit, `gh0st-setup.service`, the boot splash's drop-in for `fb_load.service`, Delta Chat (`cpz-delta-chat` and its helper) |
 | `gh0st-camera` | Camera and its libcamera helper, `gh0st-camd`, built against the pinned libcamera |
 | `gh0st-media` | Media and its decoding helper, `gh0st-mediad` |
 | `gh0st-kali` | Not in the image. The manifest of the Kali rootfs `gh0st kali install` downloads, and Kali's tile (`docs/kali.md`) |

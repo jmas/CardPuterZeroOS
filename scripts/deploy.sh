@@ -83,6 +83,27 @@ if [ "${1:-}" = camera ]; then
     exit 0
 fi
 
+if [ "${1:-}" = delta-chat ]; then
+    "$root/scripts/fetch-deltachat-server.sh"
+    cargo build --release --target "$target" -p cpz-delta-chat --manifest-path "$root/Cargo.toml"
+    out="$root/target/$target/release"
+    scp -q "$out/cpz-delta-chat" "$root/os/out/files/deltachat-rpc-server" \
+        "$root/packaging/applications/cpz-delta-chat.desktop" \
+        "$root/crates/cpz-delta-chat/icon.png" \
+        "$root/assets/fonts/NotoEmoji.ttf" "$root/assets/emoji/twemoji.pack" "$host:/tmp/"
+    remote 'set -e
+        sudo install -m 755 /tmp/cpz-delta-chat /usr/bin/cpz-delta-chat
+        sudo install -D -m 755 /tmp/deltachat-rpc-server /usr/lib/cpz-delta-chat/deltachat-rpc-server
+        sudo install -D -m 644 /tmp/cpz-delta-chat.png /usr/share/APPLaunch/share/images/cpz-delta-chat.png
+        sudo install -D -m 644 /tmp/NotoEmoji.ttf /usr/share/APPLaunch/share/font/NotoEmoji.ttf
+        sudo install -D -m 644 /tmp/twemoji.pack /usr/share/APPLaunch/share/emoji/twemoji.pack
+        sudo install -D -m 644 /tmp/cpz-delta-chat.desktop /usr/share/gh0st/applications/cpz-delta-chat.desktop
+        rm -f /tmp/cpz-delta-chat /tmp/deltachat-rpc-server /tmp/cpz-delta-chat.png /tmp/NotoEmoji.ttf /tmp/twemoji.pack /tmp/cpz-delta-chat.desktop'
+    restart_launcher
+    echo "Delta Chat installed on $host"
+    exit 0
+fi
+
 if [ "${1:-}" = media ]; then
     "$root/os/build.sh" mediad
     cargo build --release --target "$target" -p gh0st-media --manifest-path "$root/Cargo.toml"
@@ -99,21 +120,27 @@ if [ "${1:-}" = media ]; then
     exit 0
 fi
 
+"$root/scripts/fetch-deltachat-server.sh"
 cargo build --release --target "$target" -p gh0st -p gh0st-settings -p gh0st-term -p gh0st-update \
-    -p gh0st-store -p gh0st-keyring -p gh0st-files -p gh0st-text -p gh0st-keyboard \
+    -p gh0st-store -p gh0st-keyring -p gh0st-files -p gh0st-text -p gh0st-keyboard -p cpz-delta-chat \
     --manifest-path "$root/Cargo.toml"
 out="$root/target/$target/release"
 
 scp -q "$out/gh0st" "$out/gh0st-settings" "$out/gh0st-term" "$out/gh0st-update" "$out/gh0st-store" \
-    "$out/gh0st-keyring" "$out/gh0st-files" "$out/gh0st-text" "$out/gh0st-keyboard" \
+    "$out/gh0st-keyring" "$out/gh0st-files" "$out/gh0st-text" "$out/gh0st-keyboard" "$out/cpz-delta-chat" \
+    "$root/os/out/files/deltachat-rpc-server" \
     "$root/packaging/applications/keyring.desktop" \
     "$root/packaging/applications/keyboard.desktop" \
+    "$root/packaging/applications/cpz-delta-chat.desktop" \
     "$root/packaging/applications/files.desktop" "$root/packaging/applications/text.desktop" \
     "$root/packaging/applications/store.desktop" \
     "$root/packaging/applications/settings.desktop" \
     "$root/packaging/applications/terminal.desktop" \
     "$root/packaging/applications/update.desktop" \
     "$root/packaging/systemd/APPLaunch.service.d/gh0st.conf" "$host:/tmp/"
+scp -q "$root/crates/cpz-delta-chat/icon.png" "$host:/tmp/cpz-delta-chat.png"
+scp -q "$root/assets/fonts/NotoEmoji.ttf" "$host:/tmp/NotoEmoji.ttf"
+scp -q "$root/assets/emoji/twemoji.pack" "$host:/tmp/twemoji.pack"
 scp -q "$root/packaging/systemd/fb_load.service.d/gh0st.conf" "$host:/tmp/fb_load-gh0st.conf"
 scp -q "$root/packaging/systemd/user@1000.service.d/gh0st.conf" "$host:/tmp/user1000-gh0st.conf"
 scp -q "$root/packaging/polkit/50-gh0st.rules" "$root/packaging/polkit/org.gh0st.policy" "$host:/tmp/"
@@ -151,6 +178,11 @@ remote 'set -e
     sudo install -m 755 /tmp/gh0st-text /usr/bin/gh0st-text
     sudo ln -sf gh0st /usr/bin/xdg-open
     sudo install -m 755 /tmp/gh0st-keyboard /usr/bin/gh0st-keyboard
+    sudo install -m 755 /tmp/cpz-delta-chat /usr/bin/cpz-delta-chat
+    sudo install -D -m 755 /tmp/deltachat-rpc-server /usr/lib/cpz-delta-chat/deltachat-rpc-server
+    sudo install -D -m 644 /tmp/cpz-delta-chat.png /usr/share/APPLaunch/share/images/cpz-delta-chat.png
+    sudo install -D -m 644 /tmp/NotoEmoji.ttf /usr/share/APPLaunch/share/font/NotoEmoji.ttf
+    sudo install -D -m 644 /tmp/twemoji.pack /usr/share/APPLaunch/share/emoji/twemoji.pack
     sudo ln -sf gh0st /usr/bin/gh0st-shell
     # The keyring vault folder, outside the home folder.
     sudo install -m 644 /tmp/gh0st-keyring.tmpfiles /usr/lib/tmpfiles.d/gh0st-keyring.conf
@@ -174,7 +206,7 @@ remote 'set -e
     sudo install -d /usr/share/gh0st/applications /etc/systemd/user/APPLaunch.service.d
     sudo install -m 644 /tmp/store.desktop /tmp/settings.desktop /tmp/terminal.desktop \
         /tmp/update.desktop /tmp/keyring.desktop /tmp/files.desktop /tmp/text.desktop \
-        /tmp/keyboard.desktop \
+        /tmp/keyboard.desktop /tmp/cpz-delta-chat.desktop \
         /usr/share/gh0st/applications/
     cd /tmp/gh0st-update-units
     sudo install -m 644 -t /usr/lib/systemd/system gh0st-update-check.service \
@@ -216,7 +248,9 @@ remote 'set -e
     sudo rm -f /usr/share/polkit-1/actions/org.cpzero.gh0st.policy
     sudo systemctl daemon-reload
     rm -rf /tmp/gh0st /tmp/gh0st-settings /tmp/gh0st-term /tmp/gh0st-update /tmp/gh0st-store \
-        /tmp/gh0st-keyring /tmp/gh0st-files /tmp/keyring.desktop /tmp/files.desktop \
+        /tmp/gh0st-keyring /tmp/gh0st-files /tmp/cpz-delta-chat /tmp/deltachat-rpc-server \
+        /tmp/cpz-delta-chat.png /tmp/NotoEmoji.ttf /tmp/twemoji.pack /tmp/cpz-delta-chat.desktop \
+        /tmp/keyring.desktop /tmp/files.desktop \
         /tmp/gh0st-store-units /tmp/gh0st-palettes /tmp/store.desktop \
         /tmp/settings.desktop /tmp/terminal.desktop /tmp/update.desktop /tmp/gh0st-update-units \
         /tmp/gh0st.conf /tmp/fb_load-gh0st.conf /tmp/user1000-gh0st.conf /tmp/50-gh0st.rules /tmp/org.gh0st.policy \

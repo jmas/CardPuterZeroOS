@@ -45,9 +45,9 @@ fn a_folder_picked_or_typed_is_saved_and_the_app_s_page_comes_back() {
         c.set_str(&apps::folder_key("beta.desktop"), "Tools")
     })
     .unwrap();
-    // Folder is the app page's fifth row. The page opens on the folder in
+    // Folder is the app page's sixth row. The page opens on the folder in
     // use: No folder, Tools, New folder….
-    d.keys("down\ndown\ndown\ndown\nenter\ndown\nenter");
+    d.keys("down\ndown\ndown\ndown\ndown\nenter\ndown\nenter");
     assert_eq!(folder("alpha.desktop"), "Tools", "picked from the list");
     assert_eq!(d.title(), "alpha", "back on the app's page");
     // Now on Tools: down twice is New folder….
