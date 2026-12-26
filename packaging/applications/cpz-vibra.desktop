@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Vibra
-Comment=Patterns and intensity on the Grove port
+Comment=Patterns and intensity on the Grove port or top header
 Exec=/usr/bin/cpz-vibra
 Icon=share/images/cpz-vibra.png
 Terminal=false
 X-Gh0st-Screen=any
+X-Gh0st-SDK=1
+X-Gh0st-Background=true

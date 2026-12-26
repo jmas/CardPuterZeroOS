@@ -297,18 +297,6 @@ impl Page for Vibra {
         self.stop_engine(cx);
     }
 
-    fn front(&mut self, front: bool, cx: &mut Cx) {
-        if !front {
-            self.stop_engine(cx);
-        }
-    }
-
-    fn locked(&mut self, locked: bool, cx: &mut Cx) {
-        if locked {
-            self.stop_engine(cx);
-        }
-    }
-
     fn timer(&mut self, timer: Timer, cx: &mut Cx) {
         if self.timer != Some(timer) || !self.on {
             return;

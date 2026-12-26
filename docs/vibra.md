@@ -90,9 +90,11 @@ intensity.
 ## Output and safety
 
 A 25 ms timer feeds one 288-byte UART chunk and advances the pattern. There
-are no threads and no timer when stopped. The stream stops on a second Enter
-or Space, when the menu, Help or a dialog covers the page, when the app goes
-behind another, when the device locks, and when the app closes.
+are no threads and no timer when stopped. The app asks the shell to run in
+the background (`X-Gh0st-Background=true`), so the vibration keeps going when
+another app is in front or the device is locked. The stream stops on a second
+Enter or Space, when the menu, Help or a dialog covers the page, and when the
+app closes.
 
 The app switches the selected 5 V rail off whenever it stops. If the process
 is killed abruptly the rail can stay on, so keep the motor driver's

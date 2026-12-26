@@ -114,7 +114,8 @@ are in `docs/hardware-facts.md`.
 - `crates/cpz-vibra`: Vibra, an SDK app with its own binary. Patterns and
   intensity on the Grove port or top header: ten envelopes as PWM on G14's
   UART TX pin through `/dev/ttyS0`, the selected 5 V rail switched by the
-  app, one screen, off on leave or lock. `docs/vibra.md` is its guide.
+  app, one screen, keeps running behind and while locked, off on stop or
+  close. `docs/vibra.md` is its guide.
 - `crates/gh0st-wayland`: our Wayland client, as `gh0st-dbus` is for D-Bus.
   The wire format with every length checked, one poll loop, and the wlroots
   protocols the desktop uses: windows (list, focus, close), a virtual

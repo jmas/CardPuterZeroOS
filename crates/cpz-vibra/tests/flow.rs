@@ -96,3 +96,20 @@ fn the_output_runs_only_while_started() {
     d.keys("esc");
     assert!(!d.quit());
 }
+
+#[test]
+fn it_keeps_running_behind_and_while_locked() {
+    let mut d = Driver::new(Vibra::silent());
+    d.wait(50);
+    d.keys("enter");
+    assert!(d.idle_wakes(100) >= 2);
+    d.pause();
+    assert!(d.idle_wakes(100) >= 2, "timers still feed the motor behind");
+    d.locked(true);
+    assert!(d.idle_wakes(100) >= 2, "locking the screen keeps it on");
+    d.resume();
+    d.locked(false);
+    assert!(d.idle_wakes(100) >= 2);
+    d.keys("enter");
+    assert!(d.idle_wakes(200) < 3, "only an explicit stop ends it");
+}
