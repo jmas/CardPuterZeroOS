@@ -119,7 +119,7 @@ def seed():
     chats[10] = {
         "kind": "ChatListItem", "id": 10, "name": "Alice",
         "profileImage": AVATAR, "avatarPath": AVATAR,
-        "color": "#347700", "chatType": "Single",
+        "color": "#00347700", "chatType": "Single",
         "summaryText1": "", "summaryText2": "See you at 6 👋",
         "summaryStatus": 0, "freshMessageCounter": 2,
         "isContactRequest": False, "isGroup": False,
@@ -127,7 +127,7 @@ def seed():
     }
     chats[11] = {
         "kind": "ChatListItem", "id": 11, "name": "Team",
-        "color": "#716700", "chatType": "Group",
+        "color": "#00716700", "chatType": "Group",
         "summaryText1": "Bob:", "summaryText2": "Done",
         "summaryStatus": 0, "freshMessageCounter": 0,
         "isContactRequest": False, "isGroup": True,
@@ -381,7 +381,7 @@ for line in sys.stdin:
         next_chat += 1
         chats[cid] = {
             "kind": "ChatListItem", "id": cid, "name": "Bob",
-            "color": "#0078b8", "chatType": "Single",
+            "color": "#000078b8", "chatType": "Single",
             "summaryText1": "", "summaryText2": "No messages.",
             "summaryStatus": 0, "freshMessageCounter": 0,
             "isContactRequest": False, "isGroup": False,
@@ -396,7 +396,7 @@ for line in sys.stdin:
         next_chat += 1
         chats[cid] = {
             "kind": "ChatListItem", "id": cid, "name": name,
-            "color": "#716700", "chatType": "Group",
+            "color": "#00716700", "chatType": "Group",
             "summaryText1": "", "summaryText2": "No messages.",
             "summaryStatus": 0, "freshMessageCounter": 0,
             "isContactRequest": False, "isGroup": True,
@@ -419,7 +419,7 @@ for line in sys.stdin:
         next_chat += 1
         chats[cid] = {
             "kind": "ChatListItem", "id": cid, "name": "Team",
-            "color": "#716700", "chatType": "Group",
+            "color": "#00716700", "chatType": "Group",
             "summaryText1": "", "summaryText2": "No messages.",
             "summaryStatus": 0, "freshMessageCounter": 0,
             "isContactRequest": False, "isGroup": True,

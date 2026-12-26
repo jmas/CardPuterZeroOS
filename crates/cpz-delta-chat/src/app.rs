@@ -2513,8 +2513,14 @@ fn chat_letter(name: &str) -> char {
     ch.to_uppercase().next().unwrap_or(ch)
 }
 
+fn parse_core_color(raw: &str) -> Option<Color> {
+    let raw = raw.strip_prefix('#').unwrap_or(raw);
+    let raw = if raw.len() == 8 { raw.get(2..)? } else { raw };
+    parse_hex(raw)
+}
+
 fn chat_color(id: u32, name: &str, raw: &str) -> Color {
-    parse_hex(raw).unwrap_or_else(|| {
+    parse_core_color(raw).unwrap_or_else(|| {
         let mut h = 2_166_136_261u32;
         for b in name.bytes().chain(id.to_le_bytes()) {
             h ^= u32::from(b);
@@ -4595,5 +4601,17 @@ mod avatar_tests {
         assert_eq!(from_jpeg.alpha[12 * 24 + 12], 255);
         let junk = write_temp("avatar.bin", b"not a picture");
         assert!(decode_avatar(&junk).is_err());
+    }
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::*;
+
+    #[test]
+    fn fallback_avatar_color_uses_the_core_hex() {
+        assert_eq!(chat_color(10, "Alice", "#00347700"), hex("#347700"));
+        assert_eq!(chat_color(11, "Team", "#00ff8000"), rgb(255, 128, 0));
+        assert_eq!(chat_color(10, "Alice", "#347700"), hex("#347700"));
     }
 }
