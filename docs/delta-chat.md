@@ -42,6 +42,7 @@ The action bar and menu:
 | Chats | `7`, `m` | Mark all chats read |
 | Chats | `r` | Reload chats |
 | Chats | `i` | Show your invite QR code; Esc closes it |
+| Invite | `C` (Shift+C) | Copy your invite link to the shared clipboard |
 | Chats | `p` | Edit your profile: name and photo |
 | Chats | `a` or Account | Accounts: switch, add or sign out |
 | Chats | `u` or Start automatically | Toggle autostart at boot and after install |
@@ -122,8 +123,10 @@ your other devices.
 
 A new chat accepts an email address or a Delta Chat SecureJoin invite link.
 Invites open a short confirmation before joining. `My invite` in the chats
-menu shows a SecureJoin QR code for another Delta Chat user to scan. Groups
-can be named on creation and members added by email from the chat menu.
+menu shows a SecureJoin QR code for another Delta Chat user to scan.
+`Copy invite link` (`C`, Shift+C) puts the same link on the shared clipboard
+and shows `Invite link copied`. Groups can be named on creation and members
+added by email from the chat menu.
 Delta Chat 2.x encrypts to key contacts, so a first chat with someone usually
 starts from an invite QR code; an email address may need their key before
 the first message sends.

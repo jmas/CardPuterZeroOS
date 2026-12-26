@@ -457,6 +457,30 @@ fn a_message_can_be_picked_and_copied_to_the_clipboard() {
 }
 
 #[test]
+fn my_invite_link_can_be_copied_to_the_clipboard() {
+    let (script, log) = server("ready");
+    let (_home, mut d) = driver(script);
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
+    d.keys("i");
+    assert!(pump_until(&mut d, 2000, |d| d.title() == "Invite"));
+    assert!(pump_until(&mut d, 3000, |_| has(
+        &log,
+        "get_chat_securejoin_qr_code"
+    )));
+    d.pump(200);
+    d.keys("shift+c");
+    assert_eq!(d.toast(), Some("Invite link copied"));
+    assert_eq!(
+        d.clipboard(),
+        Some(&b"https://i.delta.chat/#invite-code-example"[..])
+    );
+    assert_eq!(d.title(), "Invite");
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+    d.keys("esc");
+    assert_eq!(d.title(), "Chats");
+}
+
+#[test]
 fn profile_edits_name_and_photo() {
     let (script, log) = server("ready");
     let dir = script.parent().unwrap().join("work");

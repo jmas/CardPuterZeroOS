@@ -69,6 +69,7 @@ const EMOJI_TOP: u32 = 43;
 const EMOJI_BOTTOM: u32 = 44;
 const CHAT_PROFILE: u32 = 45;
 const COPY_MESSAGE: u32 = 46;
+const COPY_INVITE: u32 = 47;
 
 const D_FILE_DELETE: u32 = 105;
 
@@ -1273,6 +1274,18 @@ impl DeltaChat {
             cx.toast("Message copied");
         } else {
             cx.toast_tone(Tone::Warning, "Couldn't copy message");
+        }
+    }
+
+    fn copy_invite(&mut self, cx: &mut Cx) {
+        if self.invite.is_empty() {
+            cx.toast_tone(Tone::Warning, "No invite link");
+            return;
+        }
+        if cx.copy(self.invite.as_bytes()) {
+            cx.toast("Invite link copied");
+        } else {
+            cx.toast_tone(Tone::Warning, "Couldn't copy invite link");
         }
     }
 
@@ -3587,6 +3600,15 @@ impl Page for DeltaChat {
                         .enabled(!self.files.is_empty()),
                 );
             }
+            Screen::Invite => {
+                c.group("Invite");
+                c.add(
+                    Command::action(COPY_INVITE, "Copy invite link")
+                        .keys("C")
+                        .chip(6, "copy", "Copy")
+                        .enabled(!self.invite.is_empty() && !self.invite_loading),
+                );
+            }
             _ => {}
         }
     }
@@ -3664,6 +3686,7 @@ impl Page for DeltaChat {
             EMOJI_FIND => self.start_emoji_search(),
             REACT => self.open_reaction_picker(cx),
             COPY_MESSAGE => self.open_copy_picker(cx),
+            COPY_INVITE => self.copy_invite(cx),
             SCROLL_UP => self.scroll_chat(Key::Up),
             SCROLL_DOWN => self.scroll_chat(Key::Down),
             SCROLL_PAGE_UP => self.scroll_chat(Key::Other(codes::PAGEUP)),
