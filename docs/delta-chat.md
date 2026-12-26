@@ -52,6 +52,7 @@ The action bar and menu:
 | Chat | `e` | Pick an emoji and put it in the message field |
 | Chat | `R` (Shift+R) | React to the last message from another user; pick the same emoji again to remove it |
 | Composing | `Ctrl+E` | Pick an emoji at the caret |
+| Chat | `i` | Open the chat profile: large avatar and details |
 | Chat | `o` | Open the chat's Files list |
 | Group | `7`, `a` | Add a member by email address |
 | Files | `Enter` | Open the selected file, downloading it first if needed |
@@ -99,6 +100,14 @@ through chatmail or email setup. `Sign out` asks for a held confirmation and
 removes the current account from this device, including its local chats and
 keys; another account becomes current, or setup opens when none is left. The
 chosen account is remembered by the core for the next start.
+
+**Chat profile.** `Chat profile` (`i`) opens the selected chat's profile
+while keeping the chat behind it. A single chat asks the core for its contact
+with `get_contact` and shows the contact's 80 px avatar (PNG or JPEG, falling
+back to the chat's core color and first letter), display name, address,
+status, and freshness or Bot and Blocked marks. A group chat asks for its
+contacts with `get_chat_contacts` and shows its avatar, name and member count.
+Esc returns to the chat.
 
 **Profile.** `Profile` in the chats menu opens your own profile. `Name` asks
 for the name other Delta Chat users see; an empty name clears it. `Photo`
@@ -212,7 +221,8 @@ pending attachment before a new text sends, the Files screen opening,
 downloading and saving attachments, new chat by email, joining an invite,
 groups, reactions on a sent message, sending and removing a reaction, scrolling
 with the nav letters, and the menu. Unit tests decode PNG and JPEG avatar
-pictures into rounded tiles. The frames pass `gh0st_ui::lint`.
+pictures into rounded tiles, and flow tests open both the contact and group
+profiles. The frames pass `gh0st_ui::lint`.
 
 ```sh
 cargo test -p cpz-delta-chat

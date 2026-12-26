@@ -26,6 +26,7 @@ const SELF_ID: u32 = 1;
 const MAX_CHATS: usize = 200;
 const MAX_MESSAGES: usize = 100;
 const AVATAR_SIZE: u32 = 24;
+const AVATAR_LARGE_SIZE: u32 = 80;
 
 const D_NEW_CHAT: u32 = 100;
 const D_NEW_GROUP: u32 = 101;
@@ -66,6 +67,7 @@ const EMOJI_PAGE_UP: u32 = 41;
 const EMOJI_PAGE_DOWN: u32 = 42;
 const EMOJI_TOP: u32 = 43;
 const EMOJI_BOTTOM: u32 = 44;
+const CHAT_PROFILE: u32 = 45;
 
 const D_FILE_DELETE: u32 = 105;
 
@@ -90,6 +92,7 @@ enum Screen {
     Email,
     Chats,
     Chat,
+    ChatInfo,
     Files,
     Invite,
     Profile,
@@ -141,6 +144,8 @@ enum Ask {
     ProfileAvatar,
     SavedProfile { message: &'static str },
     Reacted { removed: bool },
+    ChatContact { chat: u32 },
+    ChatContacts { chat: u32 },
 }
 
 #[derive(Clone)]
@@ -154,6 +159,8 @@ struct ChatItem {
     letter: char,
     color: Color,
     avatar: Option<Rc<Image>>,
+    avatar_path: String,
+    dm_contact: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -231,6 +238,10 @@ struct ChatView {
     id: u32,
     name: String,
     is_group: bool,
+    dm_contact: Option<u32>,
+    avatar_path: String,
+    letter: char,
+    color: Color,
     messages: Vec<Message>,
     loading: bool,
     scroll_y: Cell<i32>,
@@ -244,8 +255,12 @@ impl ChatView {
     fn new(id: u32, name: String, is_group: bool) -> ChatView {
         ChatView {
             id,
-            name,
+            name: name.clone(),
             is_group,
+            dm_contact: None,
+            avatar_path: String::new(),
+            letter: chat_letter(&name),
+            color: chat_color(id, &name, ""),
             messages: Vec::new(),
             loading: true,
             scroll_y: Cell::new(0),
@@ -255,6 +270,20 @@ impl ChatView {
             stick_bottom: Cell::new(true),
         }
     }
+}
+
+struct ChatInfoView {
+    chat: u32,
+    name: String,
+    is_group: bool,
+    letter: char,
+    color: Color,
+    avatar: Option<Rc<Image>>,
+    address: String,
+    status: String,
+    details: String,
+    loading: bool,
+    error: Option<String>,
 }
 
 pub struct DeltaChat {
@@ -281,6 +310,7 @@ pub struct DeltaChat {
     chat_list: List,
     avatars: BTreeMap<String, Option<Rc<Image>>>,
     chat: Option<ChatView>,
+    chat_info: Option<ChatInfoView>,
     composing: bool,
     composer: TextField,
     refresh_timer: Option<Timer>,
@@ -357,6 +387,7 @@ impl DeltaChat {
             chat_list: List::stopping(),
             avatars: BTreeMap::new(),
             chat: None,
+            chat_info: None,
             composing: false,
             composer: TextField::new(),
             refresh_timer: None,
@@ -582,7 +613,9 @@ impl DeltaChat {
         if let Some(cached) = self.avatars.get(path) {
             return cached.clone();
         }
-        let image = decode_avatar(Path::new(path)).ok().map(Rc::new);
+        let image = decode_avatar(Path::new(path), AVATAR_SIZE)
+            .ok()
+            .map(Rc::new);
         self.avatars.insert(path.to_string(), image.clone());
         image
     }
@@ -625,7 +658,13 @@ impl DeltaChat {
         self.clear_pending_files();
         self.files.clear();
         self.files_list.set_len(0);
-        self.chat = Some(ChatView::new(item.id, item.name.clone(), item.is_group));
+        let mut view = ChatView::new(item.id, item.name.clone(), item.is_group);
+        view.dm_contact = item.dm_contact;
+        view.avatar_path = item.avatar_path.clone();
+        view.letter = item.letter;
+        view.color = item.color;
+        self.chat = Some(view);
+        self.chat_info = None;
         self.screen = Screen::Chat;
         self.composing = false;
         self.reaction_msg = None;
@@ -637,6 +676,54 @@ impl DeltaChat {
             Ask::Ignore,
         );
         self.refresh_messages(item.id, cx);
+    }
+
+    fn open_chat_profile(&mut self, cx: &mut Cx) {
+        let Some(account) = self.account else {
+            return;
+        };
+        let Some(chat) = self.chat.as_ref() else {
+            return;
+        };
+        let chat_id = chat.id;
+        let dm_contact = chat.dm_contact;
+        let avatar = if chat.avatar_path.is_empty() {
+            None
+        } else {
+            decode_avatar(Path::new(&chat.avatar_path), AVATAR_LARGE_SIZE)
+                .ok()
+                .map(Rc::new)
+        };
+        let info = ChatInfoView {
+            chat: chat_id,
+            name: chat.name.clone(),
+            is_group: chat.is_group,
+            letter: chat.letter,
+            color: chat.color,
+            avatar,
+            address: String::new(),
+            status: String::new(),
+            details: String::new(),
+            loading: true,
+            error: None,
+        };
+        self.chat_info = Some(info);
+        self.screen = Screen::ChatInfo;
+        if let Some(contact) = dm_contact {
+            self.ask(
+                cx,
+                "get_contact",
+                &format!("{account},{contact}"),
+                Ask::ChatContact { chat: chat_id },
+            );
+        } else {
+            self.ask(
+                cx,
+                "get_chat_contacts",
+                &format!("{account},{chat_id}"),
+                Ask::ChatContacts { chat: chat_id },
+            );
+        }
     }
 
     fn start_composing(&mut self) {
@@ -1786,8 +1873,14 @@ impl DeltaChat {
                         let avatar_path = item
                             .str("profileImage")
                             .or_else(|| item.str("avatarPath"))
-                            .unwrap_or("");
-                        let avatar = self.load_avatar(avatar_path);
+                            .unwrap_or("")
+                            .to_string();
+                        let avatar = self.load_avatar(&avatar_path);
+                        let dm_contact = item
+                            .get("dmChatContact")
+                            .and_then(Value::as_int)
+                            .and_then(|n| u32::try_from(n).ok())
+                            .filter(|&id| id != 0);
                         chats.push(ChatItem {
                             id,
                             name,
@@ -1798,6 +1891,8 @@ impl DeltaChat {
                             letter,
                             color,
                             avatar,
+                            avatar_path,
+                            dm_contact,
                         });
                     }
                     self.chats = chats;
@@ -1821,6 +1916,8 @@ impl DeltaChat {
                                     letter: 'C',
                                     color: chat_color(open, "Chat", ""),
                                     avatar: None,
+                                    avatar_path: String::new(),
+                                    dm_contact: None,
                                 },
                                 cx,
                             );
@@ -1830,6 +1927,10 @@ impl DeltaChat {
                     {
                         chat.name = item.name.clone();
                         chat.is_group = item.is_group;
+                        chat.dm_contact = item.dm_contact;
+                        chat.avatar_path = item.avatar_path.clone();
+                        chat.letter = item.letter;
+                        chat.color = item.color;
                     }
                 }
                 Ok(_) => {
@@ -2213,6 +2314,91 @@ impl DeltaChat {
                     );
                 }
             },
+            Ask::ChatContact { chat } => match result {
+                Ok(obj) => {
+                    if let Some(info) = self.chat_info.as_mut().filter(|i| i.chat == chat) {
+                        if let Some(name) = obj.str("displayName").filter(|s| !s.is_empty()) {
+                            info.name = name.to_string();
+                        }
+                        info.address = obj.str("address").unwrap_or("").to_string();
+                        info.status = obj.str("status").unwrap_or("").to_string();
+                        let mut details = Vec::new();
+                        match obj.str("freshness").unwrap_or("") {
+                            "RecentlySeen" => details.push("Recently seen"),
+                            "Old" => details.push("Seen a while ago"),
+                            _ => {}
+                        }
+                        if matches!(obj.get("isBot"), Some(Value::Bool(true))) {
+                            details.push("Bot");
+                        }
+                        if matches!(obj.get("isBlocked"), Some(Value::Bool(true))) {
+                            details.push("Blocked");
+                        }
+                        info.details = details.join(" · ");
+                        let path = obj
+                            .str("profileImage")
+                            .or_else(|| obj.str("avatarPath"))
+                            .unwrap_or("");
+                        if info.avatar.is_none() && !path.is_empty() {
+                            info.avatar = decode_avatar(Path::new(path), AVATAR_LARGE_SIZE)
+                                .ok()
+                                .map(Rc::new);
+                        }
+                        info.loading = false;
+                        info.error = None;
+                    }
+                }
+                Err(e) => {
+                    if let Some(info) = self.chat_info.as_mut().filter(|i| i.chat == chat) {
+                        info.loading = false;
+                        info.error = Some(format!("Couldn't load profile: {}", short_error(&e)));
+                    }
+                }
+            },
+            Ask::ChatContacts { chat } => match result {
+                Ok(Value::Arr(ids)) => {
+                    if self
+                        .chat_info
+                        .as_ref()
+                        .is_some_and(|i| i.chat == chat && i.is_group)
+                    {
+                        if let Some(info) = self.chat_info.as_mut().filter(|i| i.chat == chat) {
+                            info.details = format!("Members: {}", ids.len());
+                            info.loading = false;
+                        }
+                    } else if let Some(id) = ids
+                        .first()
+                        .and_then(Value::as_int)
+                        .and_then(|n| u32::try_from(n).ok())
+                    {
+                        if let Some(account) = self.account {
+                            self.ask(
+                                cx,
+                                "get_contact",
+                                &format!("{account},{id}"),
+                                Ask::ChatContact { chat },
+                            );
+                        } else if let Some(info) = self.chat_info.as_mut() {
+                            info.loading = false;
+                        }
+                    } else if let Some(info) = self.chat_info.as_mut() {
+                        info.loading = false;
+                        info.error = Some("No contact information".into());
+                    }
+                }
+                Ok(_) => {
+                    if let Some(info) = self.chat_info.as_mut().filter(|i| i.chat == chat) {
+                        info.loading = false;
+                        info.error = Some("Bad contact list".into());
+                    }
+                }
+                Err(e) => {
+                    if let Some(info) = self.chat_info.as_mut().filter(|i| i.chat == chat) {
+                        info.loading = false;
+                        info.error = Some(format!("Couldn't load profile: {}", short_error(&e)));
+                    }
+                }
+            },
         }
     }
 
@@ -2532,7 +2718,7 @@ fn chat_color(id: u32, name: &str, raw: &str) -> Color {
 
 const AVATAR_MAX_PIXELS: u64 = 4_000_000;
 
-fn decode_avatar(path: &Path) -> Result<Image, String> {
+fn decode_avatar(path: &Path, size: u32) -> Result<Image, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (rgba, w, h) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         decode_png_rgba(&bytes)?
@@ -2544,7 +2730,7 @@ fn decode_avatar(path: &Path) -> Result<Image, String> {
     if w == 0 || h == 0 || rgba.len() != (w as usize) * (h as usize) {
         return Err("empty avatar picture".into());
     }
-    Ok(scale_avatar(&rgba, w, h, AVATAR_SIZE))
+    Ok(scale_avatar(&rgba, w, h, size))
 }
 
 fn decode_png_rgba(bytes: &[u8]) -> Result<(Vec<[u8; 4]>, u32, u32), String> {
@@ -2676,7 +2862,7 @@ fn scale_avatar(src: &[[u8; 4]], w: u32, h: u32, size: u32) -> Image {
         px,
         alpha,
     };
-    image.round(6);
+    image.round((size / 4).max(4) as i32);
     image
 }
 
@@ -3051,6 +3237,10 @@ impl Page for DeltaChat {
         match self.screen {
             Screen::Starting => "Starting",
             Screen::Chat => self.chat.as_ref().map_or("Chat", |c| c.name.as_str()),
+            Screen::ChatInfo => self
+                .chat_info
+                .as_ref()
+                .map_or("Profile", |i| if i.is_group { "Group" } else { "Profile" }),
             Screen::Chats => "Chats",
             Screen::Files => "Files",
             Screen::Invite => "Invite",
@@ -3204,6 +3394,11 @@ impl Page for DeltaChat {
                         );
                     }
                     c.add(Command::action(OPEN_FILES, "Files").keys("o").opens());
+                    c.add(
+                        Command::action(CHAT_PROFILE, "Chat profile")
+                            .keys("i")
+                            .opens(),
+                    );
                     c.add(Command::action(MARK_READ, "Mark read").keys("m"));
                     c.add(Command::action(RELOAD, "Reload").keys("r"));
                     let label = if is_group {
@@ -3350,6 +3545,7 @@ impl Page for DeltaChat {
             SAVE_FILE => self.pick_save_file(cx),
             FILES_DELETE => self.delete_file(cx),
             OPEN_FILES => self.open_files(),
+            CHAT_PROFILE => self.open_chat_profile(cx),
             ADD_MEMBER => {
                 let Some(chat) = self.chat.as_ref() else {
                     return;
@@ -3773,6 +3969,12 @@ impl Page for DeltaChat {
                 let _ = cx;
                 false
             }
+            Screen::ChatInfo => {
+                self.chat_info = None;
+                self.screen = Screen::Chat;
+                let _ = cx;
+                false
+            }
             Screen::Files => {
                 self.screen = Screen::Chat;
                 let _ = cx;
@@ -3822,7 +4024,7 @@ impl Page for DeltaChat {
 
     fn key(&mut self, key: Key, cx: &mut Cx) {
         match self.screen {
-            Screen::Starting | Screen::Invite => {}
+            Screen::Starting | Screen::Invite | Screen::ChatInfo => {}
             Screen::Setup => match self.setup_list.key(key) {
                 Some(Action::Open(0)) => self.create_chatmail(cx),
                 Some(Action::Open(1)) => {
@@ -4080,6 +4282,11 @@ impl Page for DeltaChat {
                 ui.apps(&self.chat_list, &items);
             }
             Screen::Chat => self.draw_chat(ui),
+            Screen::ChatInfo => {
+                if let Some(info) = &self.chat_info {
+                    draw_chat_info(ui, info);
+                }
+            }
             Screen::Files => {
                 if self.files.is_empty() {
                     ui.message("file", "No files in this chat");
@@ -4244,6 +4451,79 @@ fn draw_emoji_grid(ui: &mut Ui, results: &[usize], at: usize, top: usize) {
     let total_rows = results.len().div_ceil(EMOJI_COLS);
     let track = Rect::new(x0 + total_w + gap, y0, t.m.scrollbar_w, total_h);
     widgets::scrollbar(c, &t, track, top, EMOJI_ROWS, total_rows);
+}
+
+fn draw_chat_info(ui: &mut Ui, info: &ChatInfoView) {
+    let t = *ui.theme();
+    let area = ui.area();
+    let c = ui.canvas();
+    let size = AVATAR_LARGE_SIZE as i32;
+    let margin = t.m.margin;
+    let top = area.y + ((area.h - size) / 2).max(t.m.margin_v);
+    let avatar = Rect::new(area.x + margin, top, size, size);
+    if let Some(image) = &info.avatar {
+        c.round_rect(avatar, t.m.radius_large, mix(t.c.surface, t.c.fg, 12));
+        c.image(avatar.x, avatar.y, image);
+    } else {
+        c.round_rect(avatar, t.m.radius_large, info.color);
+        let mut buf = [0u8; 4];
+        let letter = info.letter.to_uppercase().next().unwrap_or(info.letter);
+        let text = letter.encode_utf8(&mut buf);
+        let f = t.f.big;
+        let w = f.measure(text);
+        let x = avatar.x + (avatar.w - w) / 2;
+        let base = avatar.y + (avatar.h + f.cap()) / 2;
+        f.draw(c, x, base, text, gh0st_ui::theme::on_tint(info.color));
+    }
+    let x = avatar.right() + 8;
+    let w = (area.right() - margin - x).max(40);
+    let mut y = top;
+    let name_h = t.f.title.line;
+    if y + name_h <= area.bottom() {
+        t.f.title.draw_elided(
+            c,
+            x,
+            y + (name_h + t.f.title.cap()) / 2,
+            &info.name,
+            w,
+            t.c.fg,
+        );
+    }
+    y += name_h + 2;
+    let small = t.f.small;
+    if !info.address.is_empty() && y + small.line <= area.bottom() {
+        small.draw_elided(
+            c,
+            x,
+            y + (small.line + small.cap()) / 2,
+            &info.address,
+            w,
+            t.c.soft(),
+        );
+        y += small.line;
+    }
+    if !info.status.is_empty() && y + small.line <= area.bottom() {
+        let lines = fold_paragraphs(small, &info.status, w);
+        for line in lines.iter().take(2) {
+            if y + small.line > area.bottom() {
+                break;
+            }
+            small.draw(c, x, y + (small.line + small.cap()) / 2, line, t.c.muted);
+            y += small.line;
+        }
+    }
+    if y + small.line <= area.bottom() {
+        let (text, color) = if let Some(err) = &info.error {
+            (err.as_str(), t.c.critical)
+        } else if info.loading {
+            ("Loading profile…", t.c.muted)
+        } else if info.details.is_empty() {
+            (if info.is_group { "Group" } else { "Contact" }, t.c.muted)
+        } else {
+            (info.details.as_str(), t.c.muted)
+        };
+        small.draw_elided(c, x, y + (small.line + small.cap()) / 2, text, w, color);
+    }
 }
 
 impl DeltaChat {
@@ -4526,6 +4806,7 @@ mod help_tests {
             (SCROLL_TOP, "Fn+K"),
             (SCROLL_BOTTOM, "Fn+N"),
             (REACT, "R"),
+            (CHAT_PROFILE, "i"),
         ] {
             assert!(
                 chat.iter().any(|(c, k)| *c == id && k == key),
@@ -4591,16 +4872,18 @@ mod avatar_tests {
     #[test]
     fn avatars_decode_png_and_jpeg_to_a_rounded_tile() {
         let png = write_temp("avatar.png", &png_avatar());
-        let from_png = decode_avatar(&png).unwrap();
+        let from_png = decode_avatar(&png, AVATAR_SIZE).unwrap();
         assert_eq!((from_png.w, from_png.h), (24, 24));
         assert_eq!(from_png.alpha[12 * 24 + 12], 255);
         assert_eq!(from_png.alpha[0], 0, "the tile corners are rounded");
         let jpeg = write_temp("avatar.jpg", include_bytes!("../tests/support/avatar.jpg"));
-        let from_jpeg = decode_avatar(&jpeg).unwrap();
+        let from_jpeg = decode_avatar(&jpeg, AVATAR_SIZE).unwrap();
         assert_eq!((from_jpeg.w, from_jpeg.h), (24, 24));
         assert_eq!(from_jpeg.alpha[12 * 24 + 12], 255);
+        let large = decode_avatar(&jpeg, AVATAR_LARGE_SIZE).unwrap();
+        assert_eq!((large.w, large.h), (80, 80));
         let junk = write_temp("avatar.bin", b"not a picture");
-        assert!(decode_avatar(&junk).is_err());
+        assert!(decode_avatar(&junk, AVATAR_SIZE).is_err());
     }
 }
 

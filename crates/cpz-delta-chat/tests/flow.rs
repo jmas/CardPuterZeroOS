@@ -762,3 +762,39 @@ fn a_reaction_targets_the_last_received_message_and_can_be_removed() {
     d.pump(100);
     assert!(d.lint().is_empty(), "{:?}", d.lint());
 }
+
+#[test]
+fn a_chat_profile_shows_the_contact_and_group_details() {
+    let (script, log) = server("ready");
+    let (_home, mut d) = driver(script);
+    assert!(pump_until(&mut d, 20000, |d| d.title() == "Chats"));
+    d.keys("enter");
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
+    assert!(pump_until(&mut d, 5000, |_| has(&log, "get_messages")));
+    d.pump(200);
+    d.keys("i");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Profile"));
+    assert!(pump_until(&mut d, 3000, |_| has_param(
+        &log,
+        "get_contact",
+        "[1,10]"
+    )));
+    d.pump(200);
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+    d.keys("esc");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Alice"));
+    d.keys("esc");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Chats"));
+    d.keys("down\nenter");
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Team"));
+    d.pump(200);
+    d.keys("i");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Group"));
+    assert!(pump_until(&mut d, 3000, |_| has_param(
+        &log,
+        "get_chat_contacts",
+        "[1,11]"
+    )));
+    d.pump(200);
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+}

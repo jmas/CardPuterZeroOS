@@ -119,6 +119,7 @@ def seed():
     chats[10] = {
         "kind": "ChatListItem", "id": 10, "name": "Alice",
         "profileImage": AVATAR, "avatarPath": AVATAR,
+        "dmChatContact": 10,
         "color": "#00347700", "chatType": "Single",
         "summaryText1": "", "summaryText2": "See you at 6 👋",
         "summaryStatus": 0, "freshMessageCounter": 2,
@@ -127,6 +128,7 @@ def seed():
     }
     chats[11] = {
         "kind": "ChatListItem", "id": 11, "name": "Team",
+        "dmChatContact": None,
         "color": "#00716700", "chatType": "Group",
         "summaryText1": "Bob:", "summaryText2": "Done",
         "summaryStatus": 0, "freshMessageCounter": 0,
@@ -245,6 +247,27 @@ for line in sys.stdin:
             emit("ChatModified", chatId=params[1])
     elif method == "get_connectivity":
         reply(rid, 4000)
+    elif method == "get_contact":
+        cid = params[1]
+        if cid == 10:
+            reply(rid, {
+                "address": "alice@example.org", "color": "#00347700",
+                "authName": "", "status": "See you at six",
+                "displayName": "Alice", "id": 10, "name": "Alice",
+                "profileImage": AVATAR, "isBlocked": False,
+                "lastSeen": 1798300000, "freshness": "RecentlySeen",
+                "isBot": False,
+            })
+        else:
+            error(rid, "Contact not found")
+    elif method == "get_chat_contacts":
+        chat = params[1]
+        if chat == 10:
+            reply(rid, [10])
+        elif chat == 11:
+            reply(rid, [1, 10])
+        else:
+            reply(rid, [])
     elif method == "get_config":
         reply(rid, profile.get(params[1]))
     elif method == "set_config":
