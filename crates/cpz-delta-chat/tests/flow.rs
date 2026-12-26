@@ -425,6 +425,38 @@ fn a_reaction_on_a_stuck_attachment_is_fetched_after_ghosting() {
 }
 
 #[test]
+fn a_message_can_be_picked_and_copied_to_the_clipboard() {
+    let (script, log) = server("ready");
+    let (_home, mut d) = driver(script);
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Chats"));
+    d.keys("enter");
+    assert!(pump_until(&mut d, 5000, |d| d.title() == "Alice"));
+    assert!(pump_until(&mut d, 5000, |_| has(&log, "get_messages")));
+    d.pump(200);
+    d.keys("shift+c");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Copy message"));
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+    d.keys("enter");
+    assert_eq!(d.title(), "Alice");
+    assert_eq!(d.toast(), Some("Message copied"));
+    assert_eq!(d.clipboard(), Some(&b"report.txt"[..]));
+    d.keys("shift+c");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Copy message"));
+    d.keys("up\nenter");
+    assert_eq!(d.toast(), Some("Message copied"));
+    let copied = String::from_utf8_lossy(d.clipboard().unwrap()).into_owned();
+    assert!(
+        copied.starts_with("A long message with enough words"),
+        "{copied:?}"
+    );
+    d.keys("shift+c");
+    assert!(pump_until(&mut d, 1000, |d| d.title() == "Copy message"));
+    d.keys("esc");
+    assert_eq!(d.title(), "Alice");
+    assert!(d.lint().is_empty(), "{:?}", d.lint());
+}
+
+#[test]
 fn profile_edits_name_and_photo() {
     let (script, log) = server("ready");
     let dir = script.parent().unwrap().join("work");

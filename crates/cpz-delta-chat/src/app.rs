@@ -68,6 +68,7 @@ const EMOJI_PAGE_DOWN: u32 = 42;
 const EMOJI_TOP: u32 = 43;
 const EMOJI_BOTTOM: u32 = 44;
 const CHAT_PROFILE: u32 = 45;
+const COPY_MESSAGE: u32 = 46;
 
 const D_FILE_DELETE: u32 = 105;
 
@@ -93,6 +94,7 @@ enum Screen {
     Chats,
     Chat,
     ChatInfo,
+    Copy,
     Files,
     Invite,
     Profile,
@@ -222,6 +224,14 @@ struct FileEntry {
     note: String,
 }
 
+#[derive(Clone)]
+struct CopyEntry {
+    text: String,
+    label: String,
+    note: String,
+    icon: &'static str,
+}
+
 struct PendingSave {
     chat: u32,
     msg_id: u32,
@@ -334,6 +344,8 @@ pub struct DeltaChat {
     next_temp: u32,
     files: Vec<FileEntry>,
     files_list: List,
+    copy_items: Vec<CopyEntry>,
+    copy_list: List,
     pending_save: Option<PendingSave>,
     pending_open: Option<PendingOpen>,
     pending_delete_file: Option<(u32, u32, u32, String)>,
@@ -411,6 +423,8 @@ impl DeltaChat {
             next_temp: u32::MAX,
             files: Vec::new(),
             files_list: List::stopping(),
+            copy_items: Vec::new(),
+            copy_list: List::stopping(),
             pending_save: None,
             pending_open: None,
             pending_delete_file: None,
@@ -499,6 +513,8 @@ impl DeltaChat {
         self.composer.take();
         self.files.clear();
         self.files_list.set_len(0);
+        self.copy_items.clear();
+        self.copy_list.set_len(0);
         self.ghosts.clear();
         self.load_ghosts();
         self.screen = Screen::Starting;
@@ -659,6 +675,8 @@ impl DeltaChat {
         self.clear_pending_files();
         self.files.clear();
         self.files_list.set_len(0);
+        self.copy_items.clear();
+        self.copy_list.set_len(0);
         let mut view = ChatView::new(item.id, item.name.clone(), item.is_group);
         view.dm_contact = item.dm_contact;
         view.avatar_path = item.avatar_path.clone();
@@ -1202,6 +1220,60 @@ impl DeltaChat {
             self.files_list.select(self.files.len() - 1);
         }
         self.screen = Screen::Files;
+    }
+
+    fn open_copy_picker(&mut self, cx: &mut Cx) {
+        let Some(view) = self.chat.as_ref() else {
+            return;
+        };
+        let items: Vec<CopyEntry> = view
+            .messages
+            .iter()
+            .filter(|m| !m.is_info && !is_temp_id(m.id))
+            .filter_map(|m| {
+                let text = message_copy_text(m);
+                if text.is_empty() {
+                    return None;
+                }
+                let mut note = m.sender.clone();
+                if m.timestamp > 0 {
+                    let tm = rt::local_at(m.timestamp);
+                    note.push_str(&format!("  {:02}:{:02}", tm.hour, tm.minute));
+                }
+                let icon = if m.is_attachment() {
+                    attachment_icon(&m.view_type)
+                } else {
+                    "message-circle"
+                };
+                Some(CopyEntry {
+                    label: one_line(&text, 80),
+                    text,
+                    note,
+                    icon,
+                })
+            })
+            .collect();
+        if items.is_empty() {
+            cx.toast_tone(Tone::Warning, "No messages to copy");
+            return;
+        }
+        self.copy_items = items;
+        self.copy_list.set_len(self.copy_items.len());
+        self.copy_list.select(self.copy_items.len() - 1);
+        self.screen = Screen::Copy;
+    }
+
+    fn copy_selected(&mut self, cx: &mut Cx) {
+        let Some(item) = self.copy_items.get(self.copy_list.selected()).cloned() else {
+            return;
+        };
+        let copied = cx.copy(item.text.as_bytes());
+        self.screen = Screen::Chat;
+        if copied {
+            cx.toast("Message copied");
+        } else {
+            cx.toast_tone(Tone::Warning, "Couldn't copy message");
+        }
     }
 
     fn pick_save_file(&mut self, cx: &mut Cx) {
@@ -2999,6 +3071,19 @@ fn file_note(m: &Message, connected: bool) -> String {
     }
 }
 
+fn message_copy_text(m: &Message) -> String {
+    if !m.text.is_empty() {
+        return m.text.clone();
+    }
+    if m.is_attachment() {
+        return file_label(m);
+    }
+    match m.view_type.as_str() {
+        "Text" | "" => String::new(),
+        _ => message_body(m),
+    }
+}
+
 fn message_body(m: &Message) -> String {
     let raw_name = m.file_name.as_deref().unwrap_or("");
     let name = if raw_name.is_empty() {
@@ -3287,6 +3372,7 @@ impl Page for DeltaChat {
                 .as_ref()
                 .map_or("Profile", |i| if i.is_group { "Group" } else { "Profile" }),
             Screen::Chats => "Chats",
+            Screen::Copy => "Copy message",
             Screen::Files => "Files",
             Screen::Invite => "Invite",
             Screen::Profile => "Profile",
@@ -3422,6 +3508,11 @@ impl Page for DeltaChat {
                     c.add(
                         Command::action(REACT, "React to last received")
                             .keys("R")
+                            .opens(),
+                    );
+                    c.add(
+                        Command::action(COPY_MESSAGE, "Copy message")
+                            .keys("C")
                             .opens(),
                     );
                     c.add(
@@ -3572,6 +3663,7 @@ impl Page for DeltaChat {
             SEND_EMOJI => self.open_emoji_picker(),
             EMOJI_FIND => self.start_emoji_search(),
             REACT => self.open_reaction_picker(cx),
+            COPY_MESSAGE => self.open_copy_picker(cx),
             SCROLL_UP => self.scroll_chat(Key::Up),
             SCROLL_DOWN => self.scroll_chat(Key::Down),
             SCROLL_PAGE_UP => self.scroll_chat(Key::Other(codes::PAGEUP)),
@@ -4008,6 +4100,8 @@ impl Page for DeltaChat {
                     self.clear_pending_files();
                     self.files.clear();
                     self.files_list.set_len(0);
+                    self.copy_items.clear();
+                    self.copy_list.set_len(0);
                     self.chat = None;
                     self.screen = Screen::Chats;
                 }
@@ -4016,6 +4110,11 @@ impl Page for DeltaChat {
             }
             Screen::ChatInfo => {
                 self.chat_info = None;
+                self.screen = Screen::Chat;
+                let _ = cx;
+                false
+            }
+            Screen::Copy => {
                 self.screen = Screen::Chat;
                 let _ = cx;
                 false
@@ -4091,6 +4190,11 @@ impl Page for DeltaChat {
                     && let Some(item) = self.chats.get(i).cloned()
                 {
                     self.open_chat(&item, cx);
+                }
+            }
+            Screen::Copy => {
+                if matches!(self.copy_list.key(key), Some(Action::Open(_))) {
+                    self.copy_selected(cx);
                 }
             }
             Screen::Files => {
@@ -4331,6 +4435,18 @@ impl Page for DeltaChat {
                 if let Some(info) = &self.chat_info {
                     draw_chat_info(ui, info);
                 }
+            }
+            Screen::Copy => {
+                if self.copy_items.is_empty() {
+                    ui.message("clipboard", "No messages to copy");
+                    return;
+                }
+                let rows: Vec<Row> = self
+                    .copy_items
+                    .iter()
+                    .map(|e| Row::link(&e.label).note(&e.note).icon(e.icon))
+                    .collect();
+                ui.list(&self.copy_list, &rows);
             }
             Screen::Files => {
                 if self.files.is_empty() {
@@ -4785,6 +4901,32 @@ mod tests {
     }
 
     #[test]
+    fn copy_text_uses_the_caption_or_the_attachment_name() {
+        let mut message = Message {
+            id: 8,
+            text: String::new(),
+            timestamp: 0,
+            is_info: false,
+            error: None,
+            view_type: "File".into(),
+            file_name: Some("report.txt".into()),
+            file_path: None,
+            local_path: None,
+            file_bytes: 0,
+            download_state: "Done".into(),
+            state: 26,
+            sender: "Alice".into(),
+            reactions: Vec::new(),
+        };
+        assert_eq!(message_copy_text(&message), "report.txt");
+        message.text = "see attached".into();
+        assert_eq!(message_copy_text(&message), "see attached");
+        message.view_type = "Text".into();
+        message.text.clear();
+        assert!(message_copy_text(&message).is_empty());
+    }
+
+    #[test]
     fn ghost_reactions_update_the_ghost_and_the_open_chat() {
         let mut page = DeltaChat::new();
         let message = Message {
@@ -4893,6 +5035,7 @@ mod help_tests {
             (SCROLL_TOP, "Fn+K"),
             (SCROLL_BOTTOM, "Fn+N"),
             (REACT, "R"),
+            (COPY_MESSAGE, "C"),
             (CHAT_PROFILE, "i"),
         ] {
             assert!(

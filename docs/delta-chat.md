@@ -51,6 +51,7 @@ The action bar and menu:
 | Chat | `7` (single) or `6` (group), `t` | Send a file from the file chooser |
 | Chat | `e` | Pick an emoji and put it in the message field |
 | Chat | `R` (Shift+R) | React to the last message from another user; pick the same emoji again to remove it |
+| Chat | `C` (Shift+C) | Pick a message and copy its text to the shared clipboard |
 | Composing | `Ctrl+E` | Pick an emoji at the caret |
 | Chat | `i` | Open the chat profile: large avatar and details |
 | Chat | `o` | Open the chat's Files list |
@@ -92,6 +93,9 @@ removes it; picking another emoji replaces it. Help (`Fn+H`) lists the scroll
 keys as Fn+F, Fn+X, Fn+L, Fn+M, Fn+K and Fn+N, the emoji grid's arrows, and
 `Ctrl+E` for the emoji picker at the caret. Plain `f`, `x` and `z`/`c` keep
 working for scrolling because the reaction shortcut no longer takes `x`.
+`Copy message` (`C`, Shift+C) lists the chat's messages, newest selected;
+the arrows choose one and Enter puts its text on the shared clipboard and
+shows `Message copied`. An attachment without a caption copies its file name.
 
 **Accounts.** `Account` in the chats menu (`a`) lists every account with its
 address and state. Enter switches to a configured account, or opens setup for
